@@ -193,7 +193,7 @@ async function sendPanels(guild) {
   const a = await guild.channels.fetch(db.config.activationChannelId).catch(() => null);
   const c = await guild.channels.fetch(db.config.complaintsChannelId).catch(() => null);
   const t = await guild.channels.fetch(db.config.supportChannelId).catch(() => null);
-  if (!a || !c || !t) throw new Error("نفّذ /setup أولاً.");
+  if (!a || !c || !t) throw new Error("حدد قنوات التفعيل والشكاوى والدعم أولًا باستخدام /set-channel.");
   await a.send({ embeds: [makeEmbed("LIGHTING TOWN | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
   await c.send({ embeds: [makeEmbed("LIGHTING TOWN | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
   await t.send({ embeds: [makeEmbed("LIGHTING TOWN | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
@@ -217,7 +217,7 @@ function lawEmbed(section) {
 }
 async function publishLaws(guild) {
   const channel = await guild.channels.fetch(db.config.lawsChannelId).catch(() => null);
-  if (!channel) throw new Error("قناة القوانين غير موجودة. نفّذ /setup.");
+  if (!channel) throw new Error("حدد قناة القوانين أولًا باستخدام /set-channel.");
   for (const section of db.laws) await channel.send({ embeds: [lawEmbed(section)] });
 }
 async function createCase(i, type, subject, details) {
@@ -226,10 +226,10 @@ async function createCase(i, type, subject, details) {
   const store = type === "ticket" ? db.tickets : db.complaints;
   const old = Object.values(store).find(x => x.userId === i.user.id && x.status === "open");
   if (old) return await i.guild.channels.fetch(old.channelId).catch(() => null);
-  const category = await i.guild.channels.fetch(categoryId);
+  const category = categoryId ? await i.guild.channels.fetch(categoryId).catch(() => null) : null;
   const channel = await i.guild.channels.create({
     name: (type === "ticket" ? "دعم-" : "شكوى-") + i.user.id.slice(-6),
-    type: ChannelType.GuildText, parent: category.id,
+    type: ChannelType.GuildText, ...(category ? { parent: category.id } : {}),
     permissionOverwrites: [
       { id: i.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
       { id: i.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
@@ -261,6 +261,14 @@ const commands = [
     .addStringOption(o => o.setName("text").setDescription("نص الرسالة").setRequired(true).setMaxLength(4000))
     .addStringOption(o => o.setName("color").setDescription("لون الشريط بصيغة HEX مثل #C9A227"))
     .addStringOption(o => o.setName("image").setDescription("رابط صورة اختياري").setMaxLength(500)),
+  new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
+      { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
+      { name: "الشكاوى", value: "complaints" }, { name: "الدعم والتذاكر", value: "support" },
+      { name: "فئة التذاكر", value: "ticketCategory" }, { name: "فئة الشكاوى", value: "complaintCategory" },
+      { name: "سجل الإدارة", value: "logs" }, { name: "القوانين", value: "laws" }
+    ))
+    .addChannelOption(o => o.setName("channel").setDescription("اختر القناة أو الفئة الموجودة").addChannelTypes(ChannelType.GuildText, ChannelType.GuildCategory).setRequired(true)),
   new SlashCommandBuilder().setName("activate").setDescription("تفعيل عضو ومنحه الرتبة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addUserOption(o => o.setName("member").setDescription("العضو المراد تفعيله").setRequired(true))
     .addRoleOption(o => o.setName("role").setDescription("الرتبة التي ستُمنح للعضو").setRequired(true)),
@@ -339,7 +347,7 @@ client.on("interactionCreate", async i => {
         const sector = military.sectors[sectorName];
         if (action !== "login" && !sector) return i.reply({ content: "القطاع غير موجود. القطاعات المتاحة: " + Object.keys(military.sectors).join("، "), ephemeral: true });
         if (action === "rank-add") {
-          if (!isAdmin(i)) return i.reply({ content: "إضافة الرتب للإدارة العليا فقط.", ephemeral: true });
+          if (!canManageSector(sectorName)) return i.reply({ content: "إضافة الرتب متاحة لمسؤول القطاع أو الإدارة.", ephemeral: true });
           const rank = i.options.getString("rank", true).trim();
           if (!rank || rank.length > 60) return i.reply({ content: "اسم الرتبة غير صالح.", ephemeral: true });
           if (sector.ranks.includes(rank)) return i.reply({ content: "الرتبة موجودة مسبقًا.", ephemeral: true });
@@ -384,7 +392,17 @@ client.on("interactionCreate", async i => {
           return i.reply({ content: "تم تحديث سجل " + member + " بنجاح.", ephemeral: true });
         }
       }
-      if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); return i.editReply(await setupServer(i.guild)); }
+      if (i.commandName === "set-channel") {
+        const system = i.options.getString("system", true);
+        const channel = i.options.getChannel("channel", true);
+        const categorySystems = ["ticketCategory", "complaintCategory"];
+        if (categorySystems.includes(system) && channel.type !== ChannelType.GuildCategory) return i.reply({ content: "اختر فئة قنوات لهذا الخيار.", ephemeral: true });
+        if (!categorySystems.includes(system) && channel.type !== ChannelType.GuildText) return i.reply({ content: "اختر قناة كتابية لهذا النظام.", ephemeral: true });
+        const keys = { activation: "activationChannelId", review: "reviewChannelId", complaints: "complaintsChannelId", support: "supportChannelId", ticketCategory: "ticketCategoryId", complaintCategory: "complaintCategoryId", logs: "logsChannelId", laws: "lawsChannelId" };
+        db.config[keys[system]] = channel.id; saveDatabase();
+        return i.reply({ content: "تم ربط **" + system + "** بـ " + channel + ". لن ينشئ البوت قنوات إعداد تلقائيًا.", ephemeral: true });
+      }
+      if (i.commandName === "setup") return i.reply({ content: "إعداد LIGHTING TOWN لا ينشئ قنوات تلقائيًا. استخدم /set-channel واختر القنوات الموجودة بنفسك، ثم /panels لنشر اللوحات.", ephemeral: true });
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
       if (i.commandName === "send-message") {
