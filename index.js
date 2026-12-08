@@ -1785,5 +1785,3 @@ client.once("ready", async () => {
     console.error("Command registration error:", error);
   }
 });
-
-client.login(TOKEN);
