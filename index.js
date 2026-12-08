@@ -1,942 +1,279 @@
-
 const {
-  Client,
-  GatewayIntentBits,
-  PermissionsBitField,
-  ChannelType,
-  SlashCommandBuilder,
-  REST,
-  Routes,
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  ModalBuilder,
-  TextInputBuilder,
-  TextInputStyle,
-  PermissionFlagsBits
+  Client, GatewayIntentBits, ChannelType, SlashCommandBuilder, REST, Routes,
+  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits
 } = require("discord.js");
-
-const fs = require("fs");
-
-// =====================================
-// LIGHTING TOWN BOT - VERSION 2.0
-// =====================================
+const fs = require("node:fs");
 
 const TOKEN = process.env.DISCORD_TOKEN;
-if (!TOKEN) {
-  throw new Error("Missing DISCORD_TOKEN environment variable.");
-}
+const CLIENT_ID = process.env.CLIENT_ID;
+const GUILD_ID = process.env.GUILD_ID;
+if (!TOKEN || !CLIENT_ID || !GUILD_ID) throw new Error("Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID.");
 
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers
-  ]
-});
-
-// =====================================
-// DATABASE
-// =====================================
-
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 const DB_FILE = "./database.json";
+const DEFAULT_LAWS = [
+  ["التعريفات العامة", "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN."],
+  ["قواعد الإجرام", "القواعد المنظمة للأعمال الإجرامية."],
+  ["قواعد السرقات", "القواعد المنظمة للسرقات."],
+  ["العسكرية + CIA", "الأنظمة العسكرية والاستخباراتية."],
+  ["المناطق الآمنة", "قواعد المناطق الآمنة."],
+  ["المراكز الحكومية", "قواعد المراكز والجهات الحكومية."],
+  ["المحكمة", "الأنظمة القضائية."],
+  ["المستشفى", "قواعد المستشفى والخدمات الطبية."],
+  ["قواعد التفاوض", "الأنظمة المنظمة للتفاوض."]
+].map(([name, description]) => ({ name, description, laws: [] }));
 
 function loadDatabase() {
-  if (!fs.existsSync(DB_FILE)) {
-    fs.writeFileSync(DB_FILE, JSON.stringify({
-      members: {},
-      applications: {},
-      complaints: {},
-      tickets: {},
-      nextMemberId: 1
-    }, null, 2));
+  let data = {};
+  if (fs.existsSync(DB_FILE)) {
+    try { data = JSON.parse(fs.readFileSync(DB_FILE, "utf8")); }
+    catch (e) { console.error("Invalid database.json:", e); }
   }
-
-  return JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+  data.config ||= {};
+  data.members ||= {};
+  data.applications ||= {};
+  data.tickets ||= {};
+  data.complaints ||= {};
+  data.laws ||= DEFAULT_LAWS.map(x => ({ ...x, laws: [] }));
+  data.nextMemberId ||= 1;
+  return data;
 }
-
 let db = loadDatabase();
-
 function saveDatabase() {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  fs.writeFileSync(DB_FILE + ".tmp", JSON.stringify(db, null, 2));
+  fs.renameSync(DB_FILE + ".tmp", DB_FILE);
 }
-
-// =====================================
-// COMMANDS
-// =====================================
-
-const commands = [
-  new SlashCommandBuilder()
-    .setName("setup")
-    .setDescription("إعداد أنظمة LIGHTING TOWN")
-    .setDefaultMemberPermissions(
-      PermissionFlagsBits.Administrator
-    ),
-
-  new SlashCommandBuilder()
-    .setName("panels")
-    .setDescription("إرسال لوحات الخدمات")
-    .setDefaultMemberPermissions(
-      PermissionFlagsBits.Administrator
-    )
-].map(command => command.toJSON());
-
-// =====================================
-// REGISTER COMMANDS
-// =====================================
-
-async function registerCommands() {
-  const rest = new REST({ version: "10" }).setToken(TOKEN);
-  const guilds = [...client.guilds.cache.values()];
-
-  if (!guilds.length) {
-    await rest.put(Routes.applicationCommands(client.user.id), {
-      body: commands
-    });
-    console.log("Global commands registered.");
-    return;
-  }
-
-  for (const guild of guilds) {
-    await rest.put(
-      Routes.applicationGuildCommands(client.user.id, guild.id),
-      { body: commands }
-    );
-  }
-
-  console.log(`Commands registered in ${guilds.length} guild(s).`);
-}
-
-// =====================================
-// HELPERS
-// =====================================
-
-function isAdmin(interaction) {
-  return interaction.memberPermissions?.has(
-    PermissionFlagsBits.Administrator
-  );
-}
-
+function isAdmin(i) { return Boolean(i.memberPermissions?.has(PermissionFlagsBits.Administrator)); }
 function makeEmbed(title, description, color = 0xC9A227) {
-  return new EmbedBuilder()
-    .setColor(color)
-    .setTitle(title)
-    .setDescription(description)
-    .setFooter({ text: "LIGHTING TOWN SYSTEM" })
-    .setTimestamp();
+  return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description)
+    .setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
 }
-
-async function findOrCreateRole(guild, name, color) {
-  let role = guild.roles.cache.find(r => r.name === name);
-
-  if (!role) {
-    role = await guild.roles.create({
-      name,
-      color,
-      reason: "LIGHTING TOWN setup"
-    });
-  }
-
-  return role;
+function button(id, label, style, emoji) {
+  const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+  if (emoji) b.setEmoji(emoji);
+  return b;
 }
-
-async function findOrCreateCategory(guild, name, overwrites) {
-  let category = guild.channels.cache.find(
-    c => c.name === name && c.type === ChannelType.GuildCategory
-  );
-
-  if (!category) {
-    category = await guild.channels.create({
-      name,
-      type: ChannelType.GuildCategory,
-      permissionOverwrites: overwrites
-    });
-  }
-
-  return category;
+function makeModal(id, title, fields) {
+  const m = new ModalBuilder().setCustomId(id).setTitle(title);
+  m.addComponents(...fields.map(f => new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId(f[0]).setLabel(f[1]).setStyle(f[2] || TextInputStyle.Short).setRequired(true).setMaxLength(f[3] || 500)
+  )));
+  return m;
 }
-
-async function findOrCreateChannel(guild, name, category, overwrites) {
-  let channel = guild.channels.cache.find(
-    c => c.name === name &&
-    c.parentId === category.id &&
-    c.type === ChannelType.GuildText
-  );
-
-  if (!channel) {
-    channel = await guild.channels.create({
-      name,
-      type: ChannelType.GuildText,
-      parent: category.id,
-      permissionOverwrites: overwrites
-    });
-  }
-
-  return channel;
+async function getRole(guild, name, color) {
+  let r = guild.roles.cache.find(x => x.name === name);
+  if (!r) r = await guild.roles.create({ name, color, reason: "LIGHTING TOWN setup" });
+  return r;
 }
-
-function staffPermissions(guild, staffRole) {
-  return [
-    {
-      id: guild.roles.everyone.id,
-      deny: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: guild.members.me.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels
-      ]
-    },
-    {
-      id: staffRole.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory
-      ]
-    }
-  ];
+async function getCategory(guild, name, overwrites) {
+  let c = guild.channels.cache.find(x => x.type === ChannelType.GuildCategory && x.name === name);
+  if (!c) c = await guild.channels.create({ name, type: ChannelType.GuildCategory, permissionOverwrites: overwrites });
+  return c;
 }
-
-// =====================================
-// SERVER SETUP
-// =====================================
-
+async function getTextChannel(guild, name, parent, overwrites) {
+  let c = guild.channels.cache.find(x => x.type === ChannelType.GuildText && x.name === name && x.parentId === parent.id);
+  if (!c) c = await guild.channels.create({ name, type: ChannelType.GuildText, parent: parent.id, permissionOverwrites: overwrites });
+  return c;
+}
 async function setupServer(guild) {
   await guild.roles.fetch();
-
-  const memberRole = await findOrCreateRole(
-    guild, "أعضاء", 0xC9A227
-  );
-
-  const staffRole = await findOrCreateRole(
-    guild, "فريق الدعم", 0x3498DB
-  );
-
-  const adminRole = await findOrCreateRole(
-    guild, "إدارة النظام", 0xC0392B
-  );
-
-  const publicPermissions = [
-    {
-      id: guild.roles.everyone.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.ReadMessageHistory
-      ],
-      deny: [PermissionFlagsBits.SendMessages]
-    },
-    {
-      id: guild.members.me.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.EmbedLinks
-      ]
-    }
+  const member = await getRole(guild, "أعضاء", 0xC9A227);
+  const staff = await getRole(guild, "فريق الدعم", 0x243B5A);
+  const admin = await getRole(guild, "إدارة النظام", 0xC0392B);
+  const everyone = guild.roles.everyone.id;
+  const botId = client.user.id;
+  const pub = [
+    { id: everyone, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny: [PermissionFlagsBits.SendMessages] },
+    { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] }
   ];
-
-  const privatePermissions = [
-    {
-      id: guild.roles.everyone.id,
-      deny: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: guild.members.me.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels
-      ]
-    },
-    {
-      id: adminRole.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory
-      ]
-    },
-    {
-      id: staffRole.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory
-      ]
-    }
+  const priv = [
+    { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
+    { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ReadMessageHistory] },
+    { id: staff.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+    { id: admin.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
   ];
-
-  const publicCategory = await findOrCreateCategory(
-    guild, "خدمات الأعضاء", publicPermissions
-  );
-
-  const adminCategory = await findOrCreateCategory(
-    guild, "إدارة LIGHTING TOWN", privatePermissions
-  );
-
-  const complaintCategory = await findOrCreateCategory(
-    guild, "الشكاوى الخاصة", privatePermissions
-  );
-
-  const ticketCategory = await findOrCreateCategory(
-    guild, "تذاكر الدعم الفني", privatePermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "التفعيل", publicCategory, publicPermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "الشكاوى", publicCategory, publicPermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "الدعم-الفني", publicCategory, publicPermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "طلبات-التفعيل", adminCategory, privatePermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "سجل-الأعضاء", adminCategory, privatePermissions
-  );
-
-  await findOrCreateChannel(
-    guild, "سجل-الإدارة", adminCategory, privatePermissions
-  );
-
-  db.config = {
-    memberRoleId: memberRole.id,
-    staffRoleId: staffRole.id,
-    adminRoleId: adminRole.id,
-    complaintCategoryId: complaintCategory.id,
-    ticketCategoryId: ticketCategory.id
-  };
-
+  const pc = await getCategory(guild, "خدمات الأعضاء", pub);
+  const ac = await getCategory(guild, "إدارة LIGHTING TOWN", priv);
+  const cc = await getCategory(guild, "الشكاوى الخاصة", priv);
+  const tc = await getCategory(guild, "تذاكر الدعم الفني", priv);
+  const activation = await getTextChannel(guild, "التفعيل", pc, pub);
+  const complaints = await getTextChannel(guild, "الشكاوى", pc, pub);
+  const support = await getTextChannel(guild, "الدعم-الفني", pc, pub);
+  const review = await getTextChannel(guild, "طلبات-التفعيل", ac, priv);
+  const logs = await getTextChannel(guild, "سجل-الإدارة", ac, priv);
+  const laws = await getTextChannel(guild, "القوانين", pc, pub);
+  db.config = { memberRoleId: member.id, staffRoleId: staff.id, adminRoleId: admin.id,
+    complaintCategoryId: cc.id, ticketCategoryId: tc.id, activationChannelId: activation.id,
+    complaintsChannelId: complaints.id, supportChannelId: support.id, reviewChannelId: review.id,
+    logsChannelId: logs.id, lawsChannelId: laws.id };
   saveDatabase();
-
-  return "تم إعداد جميع أقسام LIGHTING TOWN.";
+  return "تم إعداد أقسام وقنوات LIGHTING TOWN.";
 }
-
-// =====================================
-// SERVICE PANELS
-// =====================================
-
 async function sendPanels(guild) {
-  const activation = guild.channels.cache.find(
-    c => c.name === "التفعيل" && c.type === ChannelType.GuildText
-  );
-
-  const complaints = guild.channels.cache.find(
-    c => c.name === "الشكاوى" && c.type === ChannelType.GuildText
-  );
-
-  const support = guild.channels.cache.find(
-    c => c.name === "الدعم-الفني" && c.type === ChannelType.GuildText
-  );
-
-  if (!activation || !complaints || !support) {
-    throw new Error("استخدم /setup أولاً.");
-  }
-
-  const activationRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("activation_open")
-      .setLabel("طلب تفعيل")
-      .setStyle(ButtonStyle.Success)
-  );
-
-  const complaintRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("complaint_open")
-      .setLabel("تقديم شكوى")
-      .setStyle(ButtonStyle.Danger)
-  );
-
-  const ticketRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("ticket_open")
-      .setLabel("فتح تذكرة")
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  await activation.send({
-    embeds: [
-      makeEmbed(
-        "LIGHTING TOWN | التفعيل",
-        "للانضمام إلى السيرفر، اضغط الزر أدناه وأرسل طلبك."
-      )
-    ],
-    components: [activationRow]
-  });
-
-  await complaints.send({
-    embeds: [
-      makeEmbed(
-        "LIGHTING TOWN | الشكاوى",
-        "يمكنك تقديم شكوى للإدارة. سيتم إنشاء قناة خاصة لا يراها بقية الأعضاء.",
-        0xC0392B
-      )
-    ],
-    components: [complaintRow]
-  });
-
-  await support.send({
-    embeds: [
-      makeEmbed(
-        "LIGHTING TOWN | الدعم الفني",
-        "هل تواجه مشكلة؟ افتح تذكرة خاصة للتواصل مع فريق الدعم.",
-        0x3498DB
-      )
-    ],
-    components: [ticketRow]
-  });
+  const a = await guild.channels.fetch(db.config.activationChannelId).catch(() => null);
+  const c = await guild.channels.fetch(db.config.complaintsChannelId).catch(() => null);
+  const t = await guild.channels.fetch(db.config.supportChannelId).catch(() => null);
+  if (!a || !c || !t) throw new Error("نفّذ /setup أولاً.");
+  await a.send({ embeds: [makeEmbed("LIGHTING TOWN | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
+  await c.send({ embeds: [makeEmbed("LIGHTING TOWN | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
+  await t.send({ embeds: [makeEmbed("LIGHTING TOWN | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
 }
-
-// =====================================
-// ACTIVATION FORM
-// =====================================
-
-function activationModal() {
-  const modal = new ModalBuilder()
-    .setCustomId("activation_modal")
-    .setTitle("طلب التفعيل");
-
-  const name = new TextInputBuilder()
-    .setCustomId("name")
-    .setLabel("الاسم")
-    .setStyle(TextInputStyle.Short)
-    .setMaxLength(60)
-    .setRequired(true);
-
-  const reason = new TextInputBuilder()
-    .setCustomId("reason")
-    .setLabel("سبب الانضمام")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMaxLength(1000)
-    .setRequired(true);
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(name),
-    new ActionRowBuilder().addComponents(reason)
-  );
-
-  return modal;
+function lawsPanel() {
+  return {
+    embeds: [makeEmbed("╭・⚙️・إدارة قوانين LIGHTING TOWN・╮", "اختر العملية المطلوبة: إضافة قانون، حذف قانون، عرض الأقسام أو نشر القوانين.")],
+    components: [
+      new ActionRowBuilder().addComponents(
+        button("laws_publish", "نشر القوانين", ButtonStyle.Success, "📜"),
+        button("laws_add", "إضافة قانون", ButtonStyle.Primary, "➕"),
+        button("laws_delete", "حذف قانون", ButtonStyle.Danger, "🗑️")
+      ),
+      new ActionRowBuilder().addComponents(button("laws_list", "عرض الأقسام", ButtonStyle.Secondary, "📚"))
+    ]
+  };
 }
-
-// =====================================
-// COMPLAINT FORM
-// =====================================
-
-function complaintModal() {
-  const modal = new ModalBuilder()
-    .setCustomId("complaint_modal")
-    .setTitle("تقديم شكوى");
-
-  const person = new TextInputBuilder()
-    .setCustomId("person")
-    .setLabel("الشخص المعني بالشكوى")
-    .setStyle(TextInputStyle.Short)
-    .setMaxLength(100)
-    .setRequired(true);
-
-  const details = new TextInputBuilder()
-    .setCustomId("details")
-    .setLabel("تفاصيل الشكوى")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMaxLength(1500)
-    .setRequired(true);
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(person),
-    new ActionRowBuilder().addComponents(details)
-  );
-
-  return modal;
+function lawEmbed(section) {
+  const body = section.laws.length ? section.laws.map((x, i) => "**" + (i + 1) + ".** " + x).join("\n\n") : "لا توجد قوانين مضافة لهذا القسم حاليًا.";
+  return makeEmbed("╭・📜・" + section.name + "・╮", section.description + "\n\n━━━━━━━━━━━━━━━━\n\n" + body);
 }
-
-// =====================================
-// TICKET FORM
-// =====================================
-
-function ticketModal() {
-  const modal = new ModalBuilder()
-    .setCustomId("ticket_modal")
-    .setTitle("طلب دعم فني");
-
-  const subject = new TextInputBuilder()
-    .setCustomId("subject")
-    .setLabel("نوع المشكلة")
-    .setStyle(TextInputStyle.Short)
-    .setMaxLength(100)
-    .setRequired(true);
-
-  const details = new TextInputBuilder()
-    .setCustomId("details")
-    .setLabel("اشرح المشكلة")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMaxLength(1500)
-    .setRequired(true);
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(subject),
-    new ActionRowBuilder().addComponents(details)
-  );
-
-  return modal;
+async function publishLaws(guild) {
+  const channel = await guild.channels.fetch(db.config.lawsChannelId).catch(() => null);
+  if (!channel) throw new Error("قناة القوانين غير موجودة. نفّذ /setup.");
+  for (const section of db.laws) await channel.send({ embeds: [lawEmbed(section)] });
 }
-
-// =====================================
-// PRIVATE CHANNEL CREATION
-// =====================================
-
-async function createPrivateCase(
-  guild, user, type, subject, details, categoryId
-) {
-  const category = guild.channels.cache.get(categoryId);
-
-  if (!category) {
-    throw new Error("القسم الخاص غير موجود. أعد تنفيذ /setup.");
-  }
-
-  const existing = Object.values(
-    type === "ticket" ? db.tickets : db.complaints
-  ).find(item =>
-    item.userId === user.id && item.status === "open"
-  );
-
-  if (existing) return null;
-
-  const number = Date.now().toString().slice(-7);
-  const prefix = type === "ticket" ? "ticket" : "complaint";
-
-  const channel = await guild.channels.create({
-    name: `${prefix}-${number}`,
-    type: ChannelType.GuildText,
-    parent: category.id,
+async function createCase(i, type, subject, details) {
+  const categoryId = type === "ticket" ? db.config.ticketCategoryId : db.config.complaintCategoryId;
+  if (!categoryId) throw new Error("نفّذ /setup أولاً.");
+  const store = type === "ticket" ? db.tickets : db.complaints;
+  const old = Object.values(store).find(x => x.userId === i.user.id && x.status === "open");
+  if (old) return await i.guild.channels.fetch(old.channelId).catch(() => null);
+  const category = await i.guild.channels.fetch(categoryId);
+  const channel = await i.guild.channels.create({
+    name: (type === "ticket" ? "دعم-" : "شكوى-") + i.user.id.slice(-6),
+    type: ChannelType.GuildText, parent: category.id,
     permissionOverwrites: [
-      {
-        id: guild.roles.everyone.id,
-        deny: [PermissionFlagsBits.ViewChannel]
-      },
-      {
-        id: user.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.AttachFiles
-        ]
-      },
-      {
-        id: client.user.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.ManageChannels
-        ]
-      },
-      {
-        id: db.config.staffRoleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory
-        ]
-      },
-      {
-        id: db.config.adminRoleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory
-        ]
-      }
+      { id: i.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: i.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
+      { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
+      { id: db.config.staffRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+      { id: db.config.adminRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
     ]
   });
-
-  const record = {
-    userId: user.id,
-    channelId: channel.id,
-    subject,
-    details,
-    status: "open",
-    createdAt: new Date().toISOString()
-  };
-
-  if (type === "ticket") {
-    db.tickets[channel.id] = record;
-  } else {
-    db.complaints[channel.id] = record;
-  }
-
+  store[channel.id] = { userId: i.user.id, channelId: channel.id, subject, details, status: "open", createdAt: new Date().toISOString() };
   saveDatabase();
-
-  const closeButton = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`close_${type}_${channel.id}`)
-      .setLabel("إغلاق")
-      .setStyle(ButtonStyle.Danger)
-  );
-
-  await channel.send({
-    content: `<@${user.id}> <@&${db.config.staffRoleId}>`,
-    embeds: [
-      makeEmbed(
-        type === "ticket" ? "تذكرة دعم فني" : "شكوى جديدة",
-        `**الموضوع:** ${subject}\n\n**التفاصيل:**\n${details}`,
-        type === "ticket" ? 0x3498DB : 0xC0392B
-      )
-    ],
-    components: [closeButton]
-  });
-
+  const row = new ActionRowBuilder().addComponents(button("case_close_" + type + "_" + channel.id, "إغلاق الحالة", ButtonStyle.Danger, "🔒"));
+  await channel.send({ content: "<@" + i.user.id + "> <@&" + db.config.staffRoleId + ">",
+    embeds: [makeEmbed(type === "ticket" ? "تذكرة دعم فني" : "شكوى جديدة", "**الموضوع:** " + subject + "\n\n**التفاصيل:**\n" + details)],
+    components: [row] });
   return channel;
 }
 
-// =====================================
-// READY
-// =====================================
+const commands = [
+  new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+].map(x => x.toJSON());
+async function registerCommands() {
+  const rest = new REST({ version: "10" }).setToken(TOKEN);
+  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
+}
 
 client.once("ready", async () => {
-  console.log(`LIGHTING TOWN ONLINE: ${client.user.tag}`);
-
-  try {
-    await registerCommands();
-  } catch (error) {
-    console.error("Command registration error:", error);
-  }
+  console.log("LIGHTING TOWN BOT online: " + client.user.tag);
+  try { await registerCommands(); console.log("Slash commands registered."); }
+  catch (e) { console.error("Command registration failed:", e); }
 });
 
-// =====================================
-// INTERACTION HANDLER
-// =====================================
-
-client.on("interactionCreate", async interaction => {
+client.on("interactionCreate", async i => {
   try {
-
-    // COMMANDS
-
-    if (interaction.isChatInputCommand()) {
-      if (!isAdmin(interaction)) {
-        return interaction.reply({
-          content: "هذا الأمر للإدارة فقط.",
-          ephemeral: true
-        });
-      }
-
-      if (interaction.commandName === "setup") {
-        await interaction.deferReply({ ephemeral: true });
-
-        const result = await setupServer(interaction.guild);
-
-        return interaction.editReply(result);
-      }
-
-      if (interaction.commandName === "panels") {
-        await interaction.deferReply({ ephemeral: true });
-
-        await sendPanels(interaction.guild);
-
-        return interaction.editReply(
-          "تم إرسال لوحات التفعيل والشكاوى والدعم الفني."
-        );
-      }
+    if (i.isChatInputCommand()) {
+      if (!isAdmin(i)) return i.reply({ content: "هذا الأمر للإدارة فقط.", ephemeral: true });
+      if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); return i.editReply(await setupServer(i.guild)); }
+      if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
+      if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
     }
 
-    // BUTTONS
-
-    if (interaction.isButton()) {
-
-      if (interaction.customId === "activation_open") {
-        return interaction.showModal(activationModal());
+    if (i.isButton()) {
+      const id = i.customId;
+      if (id.startsWith("laws_") && !isAdmin(i)) return i.reply({ content: "هذه اللوحة مخصصة للإدارة.", ephemeral: true });
+      if (id === "laws_add") return i.showModal(makeModal("law_add_modal", "إضافة قانون", [
+        ["section", "رقم القسم من 1 إلى 9"], ["law", "نص القانون", TextInputStyle.Paragraph, 1500]
+      ]));
+      if (id === "laws_delete") return i.showModal(makeModal("law_delete_modal", "حذف قانون", [
+        ["section", "رقم القسم من 1 إلى 9"], ["number", "رقم القانون داخل القسم"]
+      ]));
+      if (id === "laws_list") return i.reply({ embeds: [makeEmbed("أقسام القوانين", db.laws.map((x, n) => "**" + (n + 1) + ". " + x.name + "** — " + x.laws.length + " قانون").join("\n"))], ephemeral: true });
+      if (id === "laws_publish") { await i.deferReply({ ephemeral: true }); await publishLaws(i.guild); return i.editReply("تم نشر القوانين في قناة القوانين."); }
+      if (id === "activation_open") return i.showModal(makeModal("activation_modal", "طلب التفعيل", [["character", "اسم الشخصية"], ["age", "العمر"]]));
+      if (id === "complaint_open") return i.showModal(makeModal("complaint_modal", "تقديم شكوى", [["subject", "موضوع الشكوى"], ["details", "تفاصيل الشكوى", TextInputStyle.Paragraph, 1500]]));
+      if (id === "ticket_open") return i.showModal(makeModal("ticket_modal", "طلب دعم فني", [["subject", "نوع المشكلة"], ["details", "اشرح المشكلة", TextInputStyle.Paragraph, 1500]]));
+      if (id.startsWith("case_close_")) {
+        const parts = id.split("_"), type = parts[2], channelId = parts.slice(3).join("_");
+        const store = type === "ticket" ? db.tickets : db.complaints, record = store[channelId];
+        if (!record || record.status !== "open") return i.reply({ content: "هذه الحالة مغلقة بالفعل.", ephemeral: true });
+        const staff = i.member?.roles?.cache?.has(db.config.staffRoleId);
+        if (i.user.id !== record.userId && !isAdmin(i) && !staff) return i.reply({ content: "لا تملك صلاحية إغلاق هذه الحالة.", ephemeral: true });
+        record.status = "closed"; record.closedAt = new Date().toISOString(); saveDatabase();
+        await i.reply({ content: "سيتم إغلاق الحالة بعد ثوانٍ.", ephemeral: true });
+        setTimeout(() => i.channel?.delete().catch(() => {}), 3000);
+        return;
       }
-
-      if (interaction.customId === "complaint_open") {
-        return interaction.showModal(complaintModal());
-      }
-
-      if (interaction.customId === "ticket_open") {
-        return interaction.showModal(ticketModal());
-      }
-
-      // APPROVE OR REJECT
-
-      if (
-        interaction.customId.startsWith("approve_") ||
-        interaction.customId.startsWith("reject_")
-      ) {
-        if (!isAdmin(interaction)) {
-          return interaction.reply({
-            content: "هذا الإجراء للإدارة فقط.",
-            ephemeral: true
-          });
-        }
-
-        const [action, userId] = interaction.customId.split("_");
-        const application = db.applications[userId];
-
-        if (!application || application.status !== "pending") {
-          return interaction.reply({
-            content: "الطلب غير موجود أو تمت معالجته.",
-            ephemeral: true
-          });
-        }
-
-        const member = await interaction.guild.members.fetch(userId);
-
-        if (action === "approve") {
-          const role = interaction.guild.roles.cache.get(
-            db.config.memberRoleId
-          );
-
-          if (!role) {
-            return interaction.reply({
-              content: "رتبة الأعضاء غير موجودة.",
-              ephemeral: true
-            });
-          }
-
-          await member.roles.add(role);
-
-          const memberId = String(db.nextMemberId++)
-            .padStart(8, "0");
-
-          db.members[userId] = {
-            name: application.name,
-            memberId,
-            joinedAt: new Date().toISOString()
-          };
-
-          application.status = "approved";
-          application.memberId = memberId;
-
-          await member.send(
-            `تم قبول طلبك في LIGHTING TOWN.\nرقم عضويتك: ${memberId}`
-          ).catch(() => {});
-
-        } else {
-          application.status = "rejected";
-
-          await member.send(
-            "تم رفض طلب التفعيل. يمكنك التواصل مع الإدارة."
-          ).catch(() => {});
-        }
-
-        saveDatabase();
-
-        return interaction.update({
-          content: action === "approve"
-            ? "تم قبول الطلب."
-            : "تم رفض الطلب.",
-          embeds: interaction.message.embeds,
-          components: []
-        });
-      }
-
-      // CLOSE CASE
-
-      if (interaction.customId.startsWith("close_")) {
-        const parts = interaction.customId.split("_");
-        const type = parts[1];
-        const channelId = parts.slice(2).join("_");
-
-        const record = type === "ticket"
-          ? db.tickets[channelId]
-          : db.complaints[channelId];
-
-        if (!record || record.status !== "open") {
-          return interaction.reply({
-            content: "هذه الحالة مغلقة بالفعل.",
-            ephemeral: true
-          });
-        }
-
-        const isOwner = interaction.user.id === record.userId;
-
-        if (!isOwner && !isAdmin(interaction) &&
-            !interaction.member.roles.cache.has(db.config.staffRoleId)) {
-          return interaction.reply({
-            content: "ليس لديك صلاحية إغلاق هذه الحالة.",
-            ephemeral: true
-          });
-        }
-
-        record.status = "closed";
-        record.closedAt = new Date().toISOString();
-        saveDatabase();
-
-        const channel = interaction.channel;
-
-        await channel.permissionOverwrites.edit(
-          record.userId,
-          {
-            ViewChannel: false,
-            SendMessages: false
-          }
-        );
-
-        await interaction.update({
-          content: "تم إغلاق الحالة. أصبحت القناة متاحة للإدارة فقط.",
-          components: []
-        });
-
-        await channel.setName(
-          `closed-${type}-${channel.id.slice(-5)}`
-        );
-
+      if (id.startsWith("activation_accept_") || id.startsWith("activation_reject_")) {
+        if (!isAdmin(i)) return i.reply({ content: "هذه العملية للإدارة فقط.", ephemeral: true });
+        const accepted = id.startsWith("activation_accept_"), userId = id.split("_").pop();
+        const member = await i.guild.members.fetch(userId).catch(() => null);
+        if (!member) return i.reply({ content: "تعذر العثور على العضو.", ephemeral: true });
+        if (accepted && db.config.memberRoleId) await member.roles.add(db.config.memberRoleId);
+        await i.update({ embeds: [makeEmbed(accepted ? "تم قبول التفعيل" : "تم رفض التفعيل", "العضو: <@" + userId + ">\nبواسطة: <@" + i.user.id + ">")], components: [] });
+        await member.send(accepted ? "تم قبول طلب تفعيلك في LIGHTING TOWN." : "نعتذر، تم رفض طلب تفعيلك في LIGHTING TOWN.").catch(() => {});
         return;
       }
     }
 
-    // MODAL SUBMISSIONS
-
-    if (interaction.isModalSubmit()) {
-
-      // ACTIVATION
-
-      if (interaction.customId === "activation_modal") {
-        const name = interaction.fields.getTextInputValue("name");
-        const reason = interaction.fields.getTextInputValue("reason");
-
-        if (db.applications[interaction.user.id]?.status === "pending") {
-          return interaction.reply({
-            content: "لديك طلب تفعيل قيد المراجعة بالفعل.",
-            ephemeral: true
-          });
+    if (i.isModalSubmit()) {
+      if (i.customId === "law_add_modal" || i.customId === "law_delete_modal") {
+        if (!isAdmin(i)) return i.reply({ content: "ليس لديك صلاحية.", ephemeral: true });
+        const sectionNumber = Number(i.fields.getTextInputValue("section")), section = db.laws[sectionNumber - 1];
+        if (!section) return i.reply({ content: "رقم القسم غير صحيح.", ephemeral: true });
+        if (i.customId === "law_add_modal") {
+          const law = i.fields.getTextInputValue("law").trim();
+          if (!law) return i.reply({ content: "نص القانون فارغ.", ephemeral: true });
+          section.laws.push(law); saveDatabase();
+          return i.reply({ content: "تمت إضافة القانون إلى قسم " + section.name + ".", ephemeral: true });
         }
-
-        db.applications[interaction.user.id] = {
-          name,
-          reason,
-          status: "pending",
-          createdAt: new Date().toISOString()
-        };
-
-        saveDatabase();
-
-        const channel = interaction.guild.channels.cache.find(
-          c => c.name === "طلبات-التفعيل"
-        );
-
-        if (!channel) {
-          return interaction.reply({
-            content: "قناة الطلبات غير موجودة. تواصل مع الإدارة.",
-            ephemeral: true
-          });
-        }
-
+        const number = Number(i.fields.getTextInputValue("number"));
+        if (!Number.isInteger(number) || number < 1 || number > section.laws.length) return i.reply({ content: "رقم القانون غير صحيح.", ephemeral: true });
+        const removed = section.laws.splice(number - 1, 1)[0]; saveDatabase();
+        return i.reply({ content: "تم حذف القانون: " + removed, ephemeral: true });
+      }
+      if (i.customId === "activation_modal") {
+        await i.deferReply({ ephemeral: true });
+        const character = i.fields.getTextInputValue("character"), age = i.fields.getTextInputValue("age");
+        const review = await i.guild.channels.fetch(db.config.reviewChannelId).catch(() => null);
+        if (!review) return i.editReply("قناة طلبات التفعيل غير موجودة. نفّذ /setup.");
         const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`approve_${interaction.user.id}`)
-            .setLabel("قبول")
-            .setStyle(ButtonStyle.Success),
-
-          new ButtonBuilder()
-            .setCustomId(`reject_${interaction.user.id}`)
-            .setLabel("رفض")
-            .setStyle(ButtonStyle.Danger)
+          button("activation_accept_" + i.user.id, "قبول", ButtonStyle.Success),
+          button("activation_reject_" + i.user.id, "رفض", ButtonStyle.Danger)
         );
-
-        await channel.send({
-          embeds: [
-            makeEmbed(
-              "طلب تفعيل جديد",
-              `**العضو:** <@${interaction.user.id}>\n` +
-              `**الاسم:** ${name}\n` +
-              `**سبب الانضمام:** ${reason}`
-            )
-          ],
-          components: [row]
-        });
-
-        return interaction.reply({
-          content: "تم إرسال طلبك للإدارة بنجاح.",
-          ephemeral: true
-        });
+        await review.send({ embeds: [makeEmbed("طلب تفعيل جديد", "العضو: <@" + i.user.id + ">\nالشخصية: " + character + "\nالعمر: " + age)], components: [row] });
+        return i.editReply("تم إرسال طلب التفعيل للإدارة.");
       }
-
-      // COMPLAINT
-
-      if (interaction.customId === "complaint_modal") {
-        await interaction.deferReply({ ephemeral: true });
-
-        const person = interaction.fields.getTextInputValue("person");
-        const details = interaction.fields.getTextInputValue("details");
-
-        const channel = await createPrivateCase(
-          interaction.guild,
-          interaction.user,
-          "complaint",
-          person,
-          details,
-          db.config.complaintCategoryId
-        );
-
-        if (!channel) {
-          return interaction.editReply(
-            "لديك شكوى مفتوحة بالفعل. استخدم قناتها الحالية."
-          );
-        }
-
-        return interaction.editReply(
-          `تم فتح شكوى خاصة بك: ${channel}`
-        );
-      }
-
-      // SUPPORT TICKET
-
-      if (interaction.customId === "ticket_modal") {
-        await interaction.deferReply({ ephemeral: true });
-
-        const subject = interaction.fields.getTextInputValue("subject");
-        const details = interaction.fields.getTextInputValue("details");
-
-        const channel = await createPrivateCase(
-          interaction.guild,
-          interaction.user,
-          "ticket",
-          subject,
-          details,
-          db.config.ticketCategoryId
-        );
-
-        if (!channel) {
-          return interaction.editReply(
-            "لديك تذكرة مفتوحة بالفعل. استخدم قناتها الحالية."
-          );
-        }
-
-        return interaction.editReply(
-          `تم فتح تذكرة الدعم الفني: ${channel}`
-        );
+      if (i.customId === "complaint_modal" || i.customId === "ticket_modal") {
+        await i.deferReply({ ephemeral: true });
+        const type = i.customId === "ticket_modal" ? "ticket" : "complaint";
+        const channel = await createCase(i, type, i.fields.getTextInputValue("subject"), i.fields.getTextInputValue("details"));
+        return i.editReply(channel ? "تم فتح طلبك: " + channel : "تعذر فتح القناة.");
       }
     }
-
-  } catch (error) {
-    console.error("Interaction error:", error);
-
-    if (
-      interaction.isRepliable() &&
-      !interaction.replied &&
-      !interaction.deferred
-    ) {
-      await interaction.reply({
-        content: "حدث خطأ. يرجى التواصل مع الإدارة.",
-        ephemeral: true
-      }).catch(() => {});
+  } catch (e) {
+    console.error("Interaction error:", e);
+    if (i.isRepliable()) {
+      const msg = { content: "حدث خطأ أثناء تنفيذ الطلب. تحقق من صلاحيات البوت وحاول مجددًا.", ephemeral: true };
+      if (i.deferred) await i.editReply(msg).catch(() => {});
+      else if (i.replied) await i.followUp(msg).catch(() => {});
+      else await i.reply(msg).catch(() => {});
     }
   }
 });
 
-client.login(TOKEN).catch(error => {
-  console.error("LIGHTING TOWN login failed:", error);
-  process.exitCode = 1;
-});
+client.login(TOKEN);
