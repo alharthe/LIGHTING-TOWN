@@ -922,48 +922,7 @@ client.on("interactionCreate", async interaction => {
     ) {
       await interaction.reply({
         content: "حدث خطأ. يرجى التواصل مع الإدارة.",
-        ephemeral: true
-      }).catch(() => {});
-    }
-  }
-});
-
-// =====================================
-// START
-// =====================================
-
-client.login(TOKEN);
-
-  }
-}
-const {
-  Client, GatewayIntentBits, PermissionFlagsBits,
-  ChannelType, SlashCommandBuilder, REST, Routes,
-  EmbedBuilder, ActionRowBuilder, ButtonBuilder,
-  ButtonStyle, ModalBuilder, TextInputBuilder,
-  TextInputStyle
-} = require("discord.js");
-
-const fs = require("fs");
-
-const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-
-if (!TOKEN || !CLIENT_ID || !GUILD_ID) {
-  throw new Error("تأكد من متغيرات DISCORD_TOKEN و CLIENT_ID و GUILD_ID");
-}
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers
-  ]
-});
-
-const DB_FILE = "./database.json";
-
-const DEFAULT_LAWS = [
+        
   {
     name: "التعريفات العامة",
     description: "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN.",
