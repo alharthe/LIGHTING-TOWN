@@ -1424,3 +1424,331 @@ async function createPrivateChannel(guild, name, user, categoryId) {
 
   return channel;
 }
+// معالجة أوامر البوت
+client.on("interactionCreate", async interaction => {
+  try {
+    if (interaction.isChatInputCommand()) {
+      if (interaction.commandName === "setup") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية استخدام هذا الأمر.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+        const result = await setupServer(interaction.guild);
+        return interaction.editReply(result);
+      }
+
+      if (interaction.commandName === "panels") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية استخدام هذا الأمر.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.reply({
+          content: "تم إرسال لوحة الخدمات.",
+          ephemeral: true
+        });
+
+        const channel = interaction.channel;
+        await channel.send(servicesPanel());
+        return;
+      }
+
+      if (interaction.commandName === "laws") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية استخدام هذا الأمر.",
+            ephemeral: true
+          });
+        }
+
+        return interaction.reply({
+          ...lawsControlPanel(),
+          ephemeral: true
+        });
+      }
+    }
+
+    // أزرار لوحة القوانين
+    if (interaction.isButton()) {
+      if (interaction.customId.startsWith("laws_") && !isAdmin(interaction)) {
+        return interaction.reply({
+          content: "هذه اللوحة مخصصة للإدارة.",
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId === "laws_add") {
+        return interaction.showModal(addLawModal());
+      }
+
+      if (interaction.customId === "laws_delete") {
+        return interaction.showModal(deleteLawModal());
+      }
+
+      if (interaction.customId === "laws_list") {
+        const description = db.laws
+          .map((section, i) => `**${i + 1}. ${section.name}** — ${section.laws.length} قانون`)
+          .join("\n");
+
+        return interaction.reply({
+          embeds: [makeEmbed("أقسام القوانين", description)],
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId === "laws_publish") {
+        const channelId = db.config?.lawsChannelId;
+        const channel = channelId
+          ? interaction.guild.channels.cache.get(channelId)
+          : null;
+
+        if (!channel) {
+          return interaction.reply({
+            content: "نفّذ /setup أولًا لتجهيز قناة القوانين.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+        await publishLaws(interaction.guild, channel);
+
+        return interaction.editReply("تم نشر القوانين في قناة القوانين.");
+      }
+
+      if (interaction.customId === "service_activation") {
+        return interaction.showModal(activationModal());
+      }
+
+      if (interaction.customId === "service_complaint") {
+        return interaction.showModal(complaintModal());
+      }
+
+      if (interaction.customId === "service_ticket") {
+        const categoryId = db.config?.ticketCategoryId;
+
+        if (!categoryId) {
+          return interaction.reply({
+            content: "يجب على الإدارة تنفيذ /setup أولًا.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        const channel = await createPrivateChannel(
+          interaction.guild,
+          `دعم-${interaction.user.username}`,
+          interaction.user,
+          categoryId
+        );
+
+        const closeRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("ticket_close")
+            .setLabel("إغلاق التذكرة")
+            .setEmoji("🔒")
+            .setStyle(ButtonStyle.Danger)
+        );
+
+        await channel.send({
+          content: `<@${interaction.user.id}>`,
+          embeds: [
+            makeEmbed(
+              "🎫 تذكرة دعم LIGHTING TOWN",
+              "اكتب مشكلتك هنا، وسيقوم فريق الدعم بمساعدتك."
+            )
+          ],
+          components: [closeRow]
+        });
+
+        return interaction.editReply(`تم فتح تذكرتك: ${channel}`);
+      }
+
+      if (interaction.customId === "ticket_close") {
+        if (
+          !isAdmin(interaction) &&
+          !interaction.member.roles.cache.has(db.config?.staffRoleId)
+        ) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية إغلاق هذه التذكرة.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.reply("سيتم إغلاق التذكرة.");
+        await interaction.channel.delete();
+        return;
+      }
+    }
+
+    // استقبال النماذج
+    if (interaction.isModalSubmit()) {
+      if (interaction.customId === "law_add_modal") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية.",
+            ephemeral: true
+          });
+        }
+
+        const sectionNumber = Number(
+          interaction.fields.getTextInputValue("section")
+        );
+
+        const law = interaction.fields.getTextInputValue("law").trim();
+
+        if (
+          !Number.isInteger(sectionNumber) ||
+          sectionNumber < 1 ||
+          sectionNumber > db.laws.length ||
+          !law
+        ) {
+          return interaction.reply({
+            content: "رقم القسم أو نص القانون غير صحيح.",
+            ephemeral: true
+          });
+        }
+
+        db.laws[sectionNumber - 1].laws.push(law);
+        saveDatabase();
+
+        return interaction.reply({
+          content: `تمت إضافة القانون إلى قسم ${db.laws[sectionNumber - 1].name}.`,
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId === "law_delete_modal") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "ليس لديك صلاحية.",
+            ephemeral: true
+          });
+        }
+
+        const sectionNumber = Number(
+          interaction.fields.getTextInputValue("section")
+        );
+
+        const lawNumber = Number(
+          interaction.fields.getTextInputValue("number")
+        );
+
+        const section = db.laws[sectionNumber - 1];
+
+        if (
+          !section ||
+          !Number.isInteger(lawNumber) ||
+          lawNumber < 1 ||
+          lawNumber > section.laws.length
+        ) {
+          return interaction.reply({
+            content: "رقم القسم أو القانون غير صحيح.",
+            ephemeral: true
+          });
+        }
+
+        const removed = section.laws.splice(lawNumber - 1, 1);
+        saveDatabase();
+
+        return interaction.reply({
+          content: `تم حذف القانون: ${removed[0]}`,
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId === "activation_modal") {
+        await interaction.deferReply({ ephemeral: true });
+
+        const character = interaction.fields.getTextInputValue("character");
+        const age = interaction.fields.getTextInputValue("age");
+
+        const reviewChannel = interaction.guild.channels.cache.find(
+          channel => channel.name === "طلبات-التفعيل"
+        );
+
+        if (!reviewChannel) {
+          return interaction.editReply("قناة طلبات التفعيل غير موجودة. نفّذ /setup.");
+        }
+
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`activation_accept_${interaction.user.id}`)
+            .setLabel("قبول")
+            .setStyle(ButtonStyle.Success),
+
+          new ButtonBuilder()
+            .setCustomId(`activation_reject_${interaction.user.id}`)
+            .setLabel("رفض")
+            .setStyle(ButtonStyle.Danger)
+        );
+
+        await reviewChannel.send({
+          embeds: [
+            makeEmbed(
+              "طلب تفعيل جديد",
+              `العضو: <@${interaction.user.id}>\nالشخصية: ${character}\nالعمر: ${age}`
+            )
+          ],
+          components: [row]
+        });
+
+        return interaction.editReply("تم إرسال طلب التفعيل للإدارة.");
+      }
+
+      if (interaction.customId === "complaint_modal") {
+        await interaction.deferReply({ ephemeral: true });
+
+        const subject = interaction.fields.getTextInputValue("subject");
+        const content = interaction.fields.getTextInputValue("content");
+
+        const categoryId = db.config?.complaintCategoryId;
+
+        if (!categoryId) {
+          return interaction.editReply("نفّذ /setup أولًا.");
+        }
+
+        const channel = await createPrivateChannel(
+          interaction.guild,
+          `شكوى-${interaction.user.username}`,
+          interaction.user,
+          categoryId
+        );
+
+        await channel.send({
+          embeds: [
+            makeEmbed(
+              `شكوى: ${subject}`,
+              `مقدم الشكوى: <@${interaction.user.id}>\n\n${content}`
+            )
+          ]
+        });
+
+        return interaction.editReply(`تم فتح قناة الشكوى: ${channel}`);
+      }
+    }
+  } catch (error) {
+    console.error("Interaction error:", error);
+
+    if (interaction.deferred) {
+      await interaction.editReply("حدث خطأ أثناء تنفيذ الطلب.").catch(() => {});
+    } else if (interaction.replied) {
+      await interaction.followUp({
+        content: "حدث خطأ أثناء تنفيذ الطلب.",
+        ephemeral: true
+      }).catch(() => {});
+    } else {
+      await interaction.reply({
+        content: "حدث خطأ أثناء تنفيذ الطلب.",
+        ephemeral: true
+      }).catch(() => {});
+    }
+  }
+});
+  
