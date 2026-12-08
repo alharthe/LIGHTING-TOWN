@@ -315,6 +315,7 @@ client.on("interactionCreate", async i => {
           return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن وظيفة **" + jobName + "** في قطاع **" + sectorName + "**.", ephemeral: true });
         }
       }
+    }
     if (i.isButton()) {
       const id = i.customId;
       if (id.startsWith("laws_") && !isAdmin(i)) return i.reply({ content: "هذه اللوحة مخصصة للإدارة.", ephemeral: true });
