@@ -608,7 +608,7 @@ client.on("interactionCreate", async i => {
       if (id === "laws_publish") { await i.deferReply({ ephemeral: true }); await publishLaws(i.guild); return i.editReply("تم نشر القوانين في قناة القوانين."); }
       if (id === "activation_open") return i.showModal(makeModal("activation_modal", "طلب التفعيل", [["character", "اسم الشخصية"], ["age", "العمر"]]));
       if (id === "complaint_open") return i.showModal(makeModal("complaint_modal", "تقديم شكوى", [["subject", "موضوع الشكوى"], ["details", "تفاصيل الشكوى", TextInputStyle.Paragraph, 1500]]));
-      if (id === "ticket_open") return i.showModal(makeModal("ticket_modal", "طلب دعم فني", [["subject", "نوع المشكلة"], ["details", "اشرح المشكلة", TextInputStyle.Paragraph, 1500]]));
+      if (id === "ticket_open") return i.showModal(makeModal("ticket_modal", "استبيان التذكرة", [["subject", "نوع المشكلة"], ["details", "اشرح المشكلة", TextInputStyle.Paragraph, 1500]]));
       if (id.startsWith("case_claim_")) {
         const parts = id.split("_"), type = parts[2], channelId = parts.slice(3).join("_");
         const store = type === "ticket" ? db.tickets : db.complaints, record = store[channelId];
