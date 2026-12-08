@@ -1751,4 +1751,80 @@ client.on("interactionCreate", async interaction => {
     }
   }
 });
-  
+  // معالجة قبول ورفض طلبات التفعيل
+client.on("interactionCreate", async interaction => {
+  if (!interaction.isButton()) return;
+
+  try {
+    if (
+      interaction.customId.startsWith("activation_accept_") ||
+      interaction.customId.startsWith("activation_reject_")
+    ) {
+      if (!isAdmin(interaction)) {
+        return interaction.reply({
+          content: "هذه العملية مخصصة للإدارة فقط.",
+          ephemeral: true
+        });
+      }
+
+      const accepted = interaction.customId.startsWith("activation_accept_");
+      const userId = interaction.customId.split("_").pop();
+
+      const member = await interaction.guild.members.fetch(userId).catch(() => null);
+
+      if (!member) {
+        return interaction.reply({
+          content: "لم أتمكن من العثور على العضو.",
+          ephemeral: true
+        });
+      }
+
+      if (accepted) {
+        const roleId = db.config?.memberRoleId;
+
+        if (roleId) {
+          await member.roles.add(roleId);
+        }
+      }
+
+      await interaction.update({
+        embeds: [
+          makeEmbed(
+            accepted ? "تم قبول التفعيل" : "تم رفض التفعيل",
+            `العضو: <@${userId}>\nبواسطة: <@${interaction.user.id}>`
+          )
+        ],
+        components: []
+      });
+
+      await member.send(
+        accepted
+          ? "تم قبول طلب تفعيلك في LIGHTING TOWN."
+          : "نعتذر، تم رفض طلب تفعيلك في LIGHTING TOWN."
+      ).catch(() => {});
+    }
+  } catch (error) {
+    console.error("Activation error:", error);
+
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.reply({
+        content: "حدث خطأ أثناء معالجة الطلب.",
+        ephemeral: true
+      }).catch(() => {});
+    }
+  }
+});
+
+// تشغيل البوت
+client.once("ready", async () => {
+  console.log(`LIGHTING TOWN BOT online: ${client.user.tag}`);
+
+  try {
+    await registerCommands();
+    console.log("تم تسجيل أوامر LIGHTING TOWN.");
+  } catch (error) {
+    console.error("Command registration error:", error);
+  }
+});
+
+client.login(TOKEN);
