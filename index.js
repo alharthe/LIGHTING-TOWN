@@ -258,26 +258,45 @@ client.on("interactionCreate", async i => {
       }
       if (i.commandName === "sector") {
         const action = i.options.getSubcommand();
+        if (action === "list") {
+          const names = Object.keys(db.sectors);
+          if (!names.length) return i.reply({ content: "لا توجد قطاعات مضافة حتى الآن.", ephemeral: true });
+          const lines = names.map(name => {
+            const item = db.sectors[name];
+            const managers = (item.managerIds || []).map(id => "<@" + id + ">").join("، ") || "لم يحدد";
+            const jobs = Object.entries(item.jobs || {}).map(([job, data]) => {
+              const ranks = (data.ranks || []).join("، ") || "لا توجد رتب";
+              const leads = (data.managerIds || []).map(id => "<@" + id + ">").join("، ") || "لم يحدد";
+              return "• **" + job + "** — الرتب: " + ranks + " — المسؤولون: " + leads;
+            }).join("\n");
+            return "### " + name + "\nمسؤولو القطاع: " + managers + (jobs ? "\n" + jobs : "\nلا توجد وظائف بعد.");
+          });
+          return i.reply({ content: lines.join("\n\n").slice(0, 1900), ephemeral: true });
+        }
         const sectorName = i.options.getString("sector") || i.options.getString("name");
         if (action === "add") {
           if (db.sectors[sectorName]) return i.reply({ content: "هذا القطاع موجود مسبقًا.", ephemeral: true });
-          db.sectors[sectorName] = { jobs: {}, managerIds: [] }; saveDatabase();
+          db.sectors[sectorName] = { jobs: {}, managerIds: [] };
+          saveDatabase();
           return i.reply({ content: "تمت إضافة القطاع: **" + sectorName + "**", ephemeral: true });
         }
         const sector = db.sectors[sectorName];
         if (!sector) return i.reply({ content: "القطاع غير موجود. أضفه أولًا باستخدام /sector add.", ephemeral: true });
+        sector.jobs ||= {};
         if (action === "job") {
-          const jobName = i.options.getString("name");
+          const jobName = i.options.getString("name", true);
           if (sector.jobs[jobName]) return i.reply({ content: "الوظيفة موجودة مسبقًا في هذا القطاع.", ephemeral: true });
-          sector.jobs[jobName] = { ranks: [] }; saveDatabase();
+          sector.jobs[jobName] = { ranks: [], managerIds: [] };
+          saveDatabase();
           return i.reply({ content: "تمت إضافة وظيفة **" + jobName + "** إلى قطاع **" + sectorName + "**.", ephemeral: true });
         }
         if (action === "rank") {
-          const jobName = i.options.getString("job"), rankName = i.options.getString("name");
+          const jobName = i.options.getString("job", true), rankName = i.options.getString("name", true);
           if (!sector.jobs[jobName]) return i.reply({ content: "الوظيفة غير موجودة داخل القطاع المحدد.", ephemeral: true });
           sector.jobs[jobName].ranks ||= [];
           if (sector.jobs[jobName].ranks.includes(rankName)) return i.reply({ content: "الرتبة موجودة مسبقًا.", ephemeral: true });
-          sector.jobs[jobName].ranks.push(rankName); saveDatabase();
+          sector.jobs[jobName].ranks.push(rankName);
+          saveDatabase();
           return i.reply({ content: "تمت إضافة رتبة **" + rankName + "** إلى وظيفة **" + jobName + "**.", ephemeral: true });
         }
         if (action === "manager") {
@@ -296,24 +315,6 @@ client.on("interactionCreate", async i => {
           return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن وظيفة **" + jobName + "** في قطاع **" + sectorName + "**.", ephemeral: true });
         }
       }
-      if (action === "list") {
-        const names = Object.keys(db.sectors);
-        if (!names.length) return i.reply({ content: "لا توجد قطاعات مضافة حتى الآن.", ephemeral: true });
-        const lines = names.map(name => {
-          const item = db.sectors[name];
-          const managers = (item.managerIds || []).map(id => "<@" + id + ">").join("، ") || "لم يحدد";
-          const jobs = Object.entries(item.jobs || {}).map(([job, data]) => {
-            const ranks = (data.ranks || []).join("، ") || "لا توجد رتب";
-            const leads = (data.managerIds || []).map(id => "<@" + id + ">").join("، ") || "لم يحدد";
-            return "• **" + job + "** — الرتب: " + ranks + " — المسؤولون: " + leads;
-          }).join("\\n");
-          return "### " + name + "\\nمسؤولو القطاع: " + managers + (jobs ? "\\n" + jobs : "\\nلا توجد وظائف بعد.");
-        });
-        return i.reply({ content: lines.join("\\n\\n").slice(0, 1900), ephemeral: true });
-      }
-      }
-    }
-
     if (i.isButton()) {
       const id = i.customId;
       if (id.startsWith("laws_") && !isAdmin(i)) return i.reply({ content: "هذه اللوحة مخصصة للإدارة.", ephemeral: true });
