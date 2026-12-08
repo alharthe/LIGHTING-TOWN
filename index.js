@@ -247,7 +247,7 @@ client.on("interactionCreate", async i => {
         if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return i.reply({ content: "اللون غير صحيح. استخدم HEX مثل #C9A227.", ephemeral: true });
         const embed = new EmbedBuilder().setColor(parseInt(hex, 16)).setTitle(title).setDescription(text).setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
         if (image) {
-          if (!/^https?:\\/\\//i.test(image)) return i.reply({ content: "رابط الصورة يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
+          if (!/^https?:\/\//i.test(image)) return i.reply({ content: "رابط الصورة يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
           embed.setImage(image);
         }
         await channel.send({ embeds: [embed] });
