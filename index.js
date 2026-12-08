@@ -24,11 +24,8 @@ const fs = require("fs");
 // =====================================
 
 const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-
-if (!TOKEN || !CLIENT_ID || !GUILD_ID) {
-  throw new Error("Missing bot environment variables.");
+if (!TOKEN) {
+  throw new Error("Missing DISCORD_TOKEN environment variable.");
 }
 
 const client = new Client({
@@ -90,13 +87,24 @@ const commands = [
 
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
+  const guilds = [...client.guilds.cache.values()];
 
-  await rest.put(
-    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: commands }
-  );
+  if (!guilds.length) {
+    await rest.put(Routes.applicationCommands(client.user.id), {
+      body: commands
+    });
+    console.log("Global commands registered.");
+    return;
+  }
 
-  console.log("Commands registered.");
+  for (const guild of guilds) {
+    await rest.put(
+      Routes.applicationGuildCommands(client.user.id, guild.id),
+      { body: commands }
+    );
+  }
+
+  console.log(`Commands registered in ${guilds.length} guild(s).`);
 }
 
 // =====================================
