@@ -934,3 +934,338 @@ client.on("interactionCreate", async interaction => {
 
 client.login(TOKEN);
 
+  }
+}
+const {
+  Client, GatewayIntentBits, PermissionFlagsBits,
+  ChannelType, SlashCommandBuilder, REST, Routes,
+  EmbedBuilder, ActionRowBuilder, ButtonBuilder,
+  ButtonStyle, ModalBuilder, TextInputBuilder,
+  TextInputStyle
+} = require("discord.js");
+
+const fs = require("fs");
+
+const TOKEN = process.env.DISCORD_TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+const GUILD_ID = process.env.GUILD_ID;
+
+if (!TOKEN || !CLIENT_ID || !GUILD_ID) {
+  throw new Error("تأكد من متغيرات DISCORD_TOKEN و CLIENT_ID و GUILD_ID");
+}
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers
+  ]
+});
+
+const DB_FILE = "./database.json";
+
+const DEFAULT_LAWS = [
+  {
+    name: "التعريفات العامة",
+    description: "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN.",
+    laws: []
+  },
+  {
+    name: "قواعد الإجرام",
+    description: "القواعد المنظمة للأعمال الإجرامية.",
+    laws: []
+  },
+  {
+    name: "قواعد السرقات",
+    description: "القواعد المنظمة للسرقات.",
+    laws: []
+  },
+  {
+    name: "العسكرية + CIA",
+    description: "الأنظمة العسكرية والاستخباراتية.",
+    laws: []
+  },
+  {
+    name: "المناطق الآمنة",
+    description: "قواعد المناطق الآمنة.",
+    laws: []
+  },
+  {
+    name: "المراكز الحكومية",
+    description: "قواعد المراكز والجهات الحكومية.",
+    laws: []
+  },
+  {
+    name: "المحكمة",
+    description: "الأنظمة القضائية.",
+    laws: []
+  },
+  {
+    name: "المستشفى",
+    description: "قواعد المستشفى والخدمات الطبية.",
+    laws: []
+  },
+  {
+    name: "قواعد التفاوض",
+    description: "الأنظمة المنظمة للتفاوض.",
+    laws: []
+  }
+];
+
+function loadDatabase() {
+  if (!fs.existsSync(DB_FILE)) {
+    fs.writeFileSync(DB_FILE, JSON.stringify({
+      members: {},
+      applications: {},
+      complaints: {},
+      tickets: {},
+      laws: DEFAULT_LAWS,
+      nextMemberId: 1
+    }, null, 2));
+  }
+
+  const data = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+  data.laws ??= DEFAULT_LAWS;
+  data.members ??= {};
+  data.applications ??= {};
+  data.complaints ??= {};
+  data.tickets ??= {};
+  data.nextMemberId ??= 1;
+  return data;
+}
+
+let db = loadDatabase();
+
+function saveDatabase() {
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+}
+
+function isAdmin(interaction) {
+  return interaction.memberPermissions?.has(
+    PermissionFlagsBits.Administrator
+  );
+}
+
+function makeEmbed(title, description, color = 0xC9A227) {
+  return new EmbedBuilder()
+    .setColor(color)
+    .setTitle(title)
+    .setDescription(description)
+    .setFooter({ text: "LIGHTING TOWN" })
+    .setTimestamp();
+}
+
+const commands = [
+  new SlashCommandBuilder()
+    .setName("setup")
+    .setDescription("إعداد أنظمة LIGHTING TOWN")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+  new SlashCommandBuilder()
+    .setName("panels")
+    .setDescription("إرسال لوحات الخدمات")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+  new SlashCommandBuilder()
+    .setName("laws")
+    .setDescription("إدارة ونشر قوانين LIGHTING TOWN")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+].map(command => command.toJSON());
+
+async function registerCommands() {
+  const rest = new REST({ version: "10" }).setToken(TOKEN);
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+    { body: commands }
+  );
+}
+
+function lawEmbed(section) {
+  const text = section.laws.length
+    ? section.laws.map((law, i) => `**${i + 1}.** ${law}`).join("\n\n")
+    : "لا توجد قوانين مضافة لهذا القسم حاليًا.";
+
+  return new EmbedBuilder()
+    .setColor(0xC9A227)
+    .setTitle(`╭・📜・${section.name}・╮`)
+    .setDescription(`${section.description}\n\n${text}`)
+    .setFooter({ text: "LIGHTING TOWN | القوانين والأنظمة" })
+    .setTimestamp();
+}
+async function findOrCreateRole(guild, name, color) {
+  let role = guild.roles.cache.find(r => r.name === name);
+  if (!role) {
+    role = await guild.roles.create({
+      name,
+      color,
+      reason: "LIGHTING TOWN setup"
+    });
+  }
+  return role;
+}
+
+async function findOrCreateCategory(guild, name, overwrites) {
+  let category = guild.channels.cache.find(
+    c => c.name === name && c.type === ChannelType.GuildCategory
+  );
+
+  if (!category) {
+    category = await guild.channels.create({
+      name,
+      type: ChannelType.GuildCategory,
+      permissionOverwrites: overwrites
+    });
+  }
+  return category;
+}
+
+async function findOrCreateChannel(guild, name, category, overwrites) {
+  let channel = guild.channels.cache.find(
+    c => c.name === name &&
+    c.parentId === category.id &&
+    c.type === ChannelType.GuildText
+  );
+
+  if (!channel) {
+    channel = await guild.channels.create({
+      name,
+      type: ChannelType.GuildText,
+      parent: category.id,
+      permissionOverwrites: overwrites
+    });
+  }
+  return channel;
+}
+
+async function setupServer(guild) {
+  const memberRole = await findOrCreateRole(guild, "أعضاء", 0xC9A227);
+  const staffRole = await findOrCreateRole(guild, "فريق الدعم", 0x3498DB);
+  const adminRole = await findOrCreateRole(guild, "إدارة النظام", 0xC0392B);
+
+  const privatePermissions = [
+    {
+      id: guild.roles.everyone.id,
+      deny: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageChannels
+      ]
+    },
+    {
+      id: adminRole.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory
+      ]
+    },
+    {
+      id: staffRole.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory
+      ]
+    }
+  ];
+
+  const publicPermissions = [
+    {
+      id: guild.roles.everyone.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory
+      ],
+      deny: [PermissionFlagsBits.SendMessages]
+    },
+    {
+      id: client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.EmbedLinks
+      ]
+    }
+  ];
+
+  const publicCategory = await findOrCreateCategory(
+    guild, "خدمات الأعضاء", publicPermissions
+  );
+
+  const adminCategory = await findOrCreateCategory(
+    guild, "إدارة LIGHTING TOWN", privatePermissions
+  );
+
+  const complaintCategory = await findOrCreateCategory(
+    guild, "الشكاوى الخاصة", privatePermissions
+  );
+
+  const ticketCategory = await findOrCreateCategory(
+    guild, "تذاكر الدعم الفني", privatePermissions
+  );
+
+  for (const name of ["التفعيل", "الشكاوى", "الدعم-الفني"]) {
+    await findOrCreateChannel(guild, name, publicCategory, publicPermissions);
+  }
+
+  for (const name of ["طلبات-التفعيل", "سجل-الأعضاء", "سجل-الإدارة"]) {
+    await findOrCreateChannel(guild, name, adminCategory, privatePermissions);
+  }
+
+  const lawsChannel = await findOrCreateChannel(
+    guild, "القوانين", publicCategory, publicPermissions
+  );
+
+  db.config = {
+    memberRoleId: memberRole.id,
+    staffRoleId: staffRole.id,
+    adminRoleId: adminRole.id,
+    complaintCategoryId: complaintCategory.id,
+    ticketCategoryId: ticketCategory.id,
+    lawsChannelId: lawsChannel.id
+  };
+
+  saveDatabase();
+  return "تم إعداد أقسام LIGHTING TOWN.";
+}
+
+// نافذة إضافة قانون
+function addLawModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("law_add_modal")
+    .setTitle("إضافة قانون");
+
+  const section = new TextInputBuilder()
+    .setCustomId("section")
+    .setLabel("رقم القسم من 1 إلى 9")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(1);
+
+  const law = new TextInputBuilder()
+    .setCustomId("law")
+    .setLabel("نص القانون")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(section),
+    new ActionRowBuilder().addComponents(law)
+  );
+
+  return modal;
+}
+
+// نافذة حذف قانون
+function deleteLawModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("law_delete_modal")
+    .setTitle("حذف قانون");
+
+  const section = new TextInputBuilder()
+    .setCustomId
