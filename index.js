@@ -35,6 +35,7 @@ function loadDatabase() {
   data.tickets ||= {};
   data.complaints ||= {};
   data.laws ||= DEFAULT_LAWS.map(x => ({ ...x, laws: [] }));
+  data.sectors ||= {};
   data.nextMemberId ||= 1;
   return data;
 }
@@ -170,7 +171,11 @@ async function createCase(i, type, subject, details) {
 const commands = [
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("sector").setDescription("إدارة القطاعات والوظائف والرتب").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
+    .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("rank").setDescription("إضافة رتبة إلى وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الرتبة").setRequired(true)))
 ].map(x => x.toJSON());
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
@@ -192,6 +197,30 @@ client.on("interactionCreate", async i => {
       if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); return i.editReply(await setupServer(i.guild)); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
+      if (i.commandName === "sector") {
+        const action = i.options.getSubcommand();
+        const sectorName = i.options.getString("sector") || i.options.getString("name");
+        if (action === "add") {
+          if (db.sectors[sectorName]) return i.reply({ content: "هذا القطاع موجود مسبقًا.", ephemeral: true });
+          db.sectors[sectorName] = { jobs: {} }; saveDatabase();
+          return i.reply({ content: "تمت إضافة القطاع: **" + sectorName + "**", ephemeral: true });
+        }
+        const sector = db.sectors[sectorName];
+        if (!sector) return i.reply({ content: "القطاع غير موجود. أضفه أولًا باستخدام /sector add.", ephemeral: true });
+        if (action === "job") {
+          const jobName = i.options.getString("name");
+          if (sector.jobs[jobName]) return i.reply({ content: "الوظيفة موجودة مسبقًا في هذا القطاع.", ephemeral: true });
+          sector.jobs[jobName] = { ranks: [] }; saveDatabase();
+          return i.reply({ content: "تمت إضافة وظيفة **" + jobName + "** إلى قطاع **" + sectorName + "**.", ephemeral: true });
+        }
+        if (action === "rank") {
+          const jobName = i.options.getString("job"), rankName = i.options.getString("name");
+          if (!sector.jobs[jobName]) return i.reply({ content: "الوظيفة غير موجودة داخل القطاع المحدد.", ephemeral: true });
+          if (sector.jobs[jobName].ranks.includes(rankName)) return i.reply({ content: "الرتبة موجودة مسبقًا.", ephemeral: true });
+          sector.jobs[jobName].ranks.push(rankName); saveDatabase();
+          return i.reply({ content: "تمت إضافة رتبة **" + rankName + "** إلى وظيفة **" + jobName + "**.", ephemeral: true });
+        }
+      }
     }
 
     if (i.isButton()) {
