@@ -930,10 +930,8 @@ client.on("interactionCreate", async interaction => {
     ) {
       await interaction.reply({
         content: "حدث خطأ. يرجى التواصل مع الإدارة.",
-        
-          ephemeral: true
-        }).catch(() => {});
-      }
+        ephemeral: true
+      }).catch(() => {});
     }
   }
 });
