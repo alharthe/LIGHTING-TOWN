@@ -123,6 +123,26 @@ async function loadCloudDatabase(guildId) {
     console.log("Initialized persistent LIGHTING TOWN data in Supabase.");
   }
 }
+async function supabaseRequest(path, method = "GET", body = null, prefer = null) {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) throw new Error("Supabase credentials are missing.");
+  const headers = { apikey: SUPABASE_SECRET_KEY };
+  if (body !== null) headers["Content-Type"] = "application/json";
+  if (prefer) headers.Prefer = prefer;
+  const response = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + path, {
+    method, headers, ...(body !== null ? { body: JSON.stringify(body) } : {})
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error("Supabase request failed (" + response.status + "): " + raw);
+  return raw ? JSON.parse(raw) : [];
+}
+async function ensureBankAccount(guildId, userId) {
+  let rows = await supabaseRequest("bank_balances?guild_id=eq." + encodeURIComponent(guildId) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=guild_id,user_id,balance,account_id");
+  if (!rows.length) {
+    rows = await supabaseRequest("bank_balances", "POST", { guild_id: guildId, user_id: userId, balance: 0 }, "return=representation");
+  }
+  return rows[0];
+}
 function isAdmin(i) { return Boolean(i.memberPermissions?.has(PermissionFlagsBits.Administrator)); }
 function makeEmbed(title, description, color = 0xC9A227) {
   return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description)
@@ -261,6 +281,21 @@ const commands = [
     .addStringOption(o => o.setName("text").setDescription("نص الرسالة").setRequired(true).setMaxLength(4000))
     .addStringOption(o => o.setName("color").setDescription("لون الشريط بصيغة HEX مثل #C9A227"))
     .addStringOption(o => o.setName("image").setDescription("رابط صورة اختياري").setMaxLength(500)),
+  new SlashCommandBuilder().setName("identity").setDescription("نظام الهويات")
+    .addSubcommand(sc => sc.setName("create").setDescription("إنشاء هوية جديدة")
+      .addStringOption(o => o.setName("name").setDescription("اسم الشخصية").setRequired(true).setMaxLength(60))
+      .addIntegerOption(o => o.setName("age").setDescription("العمر").setRequired(true).setMinValue(1).setMaxValue(120))
+      .addStringOption(o => o.setName("city").setDescription("مدينة الميلاد").setRequired(true).setMaxLength(60))
+      .addStringOption(o => o.setName("gender").setDescription("الجنس").setRequired(true).addChoices({name:"ذكر",value:"ذكر"},{name:"أنثى",value:"أنثى"})))
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض هوياتي"))
+    .addSubcommand(sc => sc.setName("delete").setDescription("حذف هوية").addStringOption(o => o.setName("id").setDescription("رقم الهوية").setRequired(true)))
+    .addSubcommand(sc => sc.setName("registry").setDescription("سجل هويات عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)))
+    .addSubcommand(sc => sc.setName("fingerprint").setDescription("البحث بالبصمة").addStringOption(o => o.setName("id").setDescription("رقم الهوية").setRequired(true))),
+  new SlashCommandBuilder().setName("bank").setDescription("نظام البنك")
+    .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
+    .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
+    .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
+    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
       { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
@@ -312,6 +347,85 @@ client.once("ready", async () => {
 client.on("interactionCreate", async i => {
   try {
     if (i.isChatInputCommand()) {
+      if (i.commandName === "identity") {
+        const action = i.options.getSubcommand();
+        if (action === "create") {
+          const existing = await supabaseRequest("identities?guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id + "&select=id");
+          if (existing.length >= 4) return i.reply({ content: "وصلت إلى الحد الأعلى: أربع هويات.", ephemeral: true });
+          const identity = {
+            id: "LT-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
+            guild_id: i.guild.id, user_id: i.user.id,
+            name: i.options.getString("name", true),
+            age: i.options.getInteger("age", true),
+            city: i.options.getString("city", true),
+            gender: i.options.getString("gender", true), status: "pending"
+          };
+          await supabaseRequest("identities", "POST", identity, "return=minimal");
+          const review = db.config.reviewChannelId ? await i.guild.channels.fetch(db.config.reviewChannelId).catch(() => null) : null;
+          if (review) {
+            const row = new ActionRowBuilder().addComponents(
+              button("identity_accept_" + identity.id, "اعتماد الهوية", ButtonStyle.Success),
+              button("identity_reject_" + identity.id, "رفض الهوية", ButtonStyle.Danger)
+            );
+            await review.send({ embeds: [makeEmbed("طلب هوية جديد", "**العضو:** " + i.user + "\n**رقم الهوية:** " + identity.id +
+              "\n**الاسم:** " + identity.name + "\n**العمر:** " + identity.age + "\n**المدينة:** " + identity.city + "\n**الجنس:** " + identity.gender)], components: [row] });
+          }
+          await i.user.send("تم استلام طلب هويتك في LIGHTING TOWN. رقم الهوية: **" + identity.id + "**. الحالة: بانتظار الاعتماد.").catch(() => {});
+          return i.reply({ content: "تم إرسال طلب الهوية للإدارة. رقمها: **" + identity.id + "**", ephemeral: true });
+        }
+        if (action === "list") {
+          const rows = await supabaseRequest("identities?guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id + "&select=id,name,age,city,gender,status&order=created_at.asc");
+          const body = rows.length ? rows.map(x => "**" + x.id + "** — " + x.name + "، " + x.age + " — " + x.city + " — " + x.status).join("\n") : "لا توجد هويات مسجلة.";
+          return i.reply({ embeds: [makeEmbed("هوياتي", body)], ephemeral: true });
+        }
+        if (action === "delete") {
+          const id = i.options.getString("id", true);
+          const rows = await supabaseRequest("identities?id=eq." + encodeURIComponent(id) + "&guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id + "&select=id", "GET");
+          if (!rows.length) return i.reply({ content: "لم يتم العثور على هوية تخصك بهذا الرقم.", ephemeral: true });
+          await supabaseRequest("identities?id=eq." + encodeURIComponent(id) + "&guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id, "DELETE");
+          return i.reply({ content: "تم حذف الهوية **" + id + "**.", ephemeral: true });
+        }
+        if (!isAdmin(i)) return i.reply({ content: "هذا الخيار للإدارة فقط.", ephemeral: true });
+        if (action === "registry") {
+          const member = i.options.getUser("member", true);
+          const rows = await supabaseRequest("identities?guild_id=eq." + i.guild.id + "&user_id=eq." + member.id + "&select=id,name,age,city,gender,status&order=created_at.asc");
+          const body = rows.length ? rows.map(x => "**" + x.id + "** — " + x.name + "، " + x.age + " — " + x.city + " — " + x.gender + " — " + x.status).join("\n") : "لا توجد هويات لهذا العضو.";
+          return i.reply({ embeds: [makeEmbed("سجل هويات " + member.username, body)], ephemeral: true });
+        }
+        if (action === "fingerprint") {
+          const id = i.options.getString("id", true);
+          const rows = await supabaseRequest("identities?id=eq." + encodeURIComponent(id) + "&guild_id=eq." + i.guild.id + "&select=id,user_id,name,age,city,gender,status");
+          if (!rows.length) return i.reply({ content: "لا توجد بصمة مطابقة لرقم الهوية.", ephemeral: true });
+          const x = rows[0];
+          return i.reply({ embeds: [makeEmbed("نتيجة جهاز التبصيم", "**رقم الهوية:** " + x.id + "\n**صاحب الهوية:** <@" + x.user_id + ">\n**الاسم:** " + x.name + "\n**العمر:** " + x.age + "\n**المدينة:** " + x.city + "\n**الجنس:** " + x.gender + "\n**الحالة:** " + x.status)], ephemeral: true });
+        }
+      }
+      if (i.commandName === "bank") {
+        const action = i.options.getSubcommand();
+        if (action === "balance") {
+          const account = await ensureBankAccount(i.guild.id, i.user.id);
+          return i.reply({ embeds: [makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب العام:** " + account.account_id + "\n**الرصيد:** " + Number(account.balance).toLocaleString("en-US"))], ephemeral: true });
+        }
+        if (action === "transfer") {
+          const accountInput = i.options.getString("account", true).trim();
+          const amount = i.options.getInteger("amount", true);
+          let recipientRows = [];
+          const mentionId = accountInput.match(/\d{15,22}/)?.[0];
+          if (mentionId) recipientRows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&user_id=eq." + mentionId + "&select=user_id,account_id");
+          if (!recipientRows.length) recipientRows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&account_id=eq." + encodeURIComponent(accountInput.toUpperCase()) + "&select=user_id,account_id");
+          if (!recipientRows.length) return i.reply({ content: "لم يتم العثور على الحساب. اطلب من صاحبه استخدام /bank balance لمعرفة رقم حسابه.", ephemeral: true });
+          const targetId = recipientRows[0].user_id;
+          if (targetId === i.user.id) return i.reply({ content: "لا يمكنك التحويل إلى حسابك نفسه.", ephemeral: true });
+          await supabaseRequest("rpc/transfer_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: targetId, p_amount: amount });
+          return i.reply({ content: "تم تحويل **" + amount.toLocaleString("en-US") + "** إلى <@" + targetId + "> بنجاح.", ephemeral: true });
+        }
+        if (!isAdmin(i)) return i.reply({ content: "إضافة وخصم الأموال للإدارة فقط.", ephemeral: true });
+        const member = i.options.getUser("member", true);
+        const amount = i.options.getInteger("amount", true);
+        const kind = action === "add" ? "add" : "deduct";
+        await supabaseRequest("rpc/adjust_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: member.id, p_amount: amount, p_action: kind });
+        return i.reply({ content: (kind === "add" ? "تمت إضافة " : "تم خصم ") + amount.toLocaleString("en-US") + " إلى حساب " + member + ".", ephemeral: true });
+      }
       if (i.commandName === "military" && i.options.getSubcommand() === "login") {
         const record = db.military?.members?.[i.user.id];
         if (!record) return i.reply({ content: "لا يوجد لك تسجيل عسكري حاليًا.", ephemeral: true });
@@ -526,6 +640,19 @@ client.on("interactionCreate", async i => {
         record.status = "closed"; record.closedAt = new Date().toISOString(); saveDatabase();
         await i.reply({ content: "سيتم إغلاق الحالة بعد ثوانٍ.", ephemeral: true });
         setTimeout(() => i.channel?.delete().catch(() => {}), 3000);
+        return;
+      }
+      if (id.startsWith("identity_accept_") || id.startsWith("identity_reject_")) {
+        if (!isAdmin(i)) return i.reply({ content: "اعتماد الهويات للإدارة فقط.", ephemeral: true });
+        const accepted = id.startsWith("identity_accept_"), identityId = id.slice(accepted ? "identity_accept_".length : "identity_reject_".length);
+        const rows = await supabaseRequest("identities?id=eq." + encodeURIComponent(identityId) + "&guild_id=eq." + i.guild.id + "&select=id,user_id,name,status");
+        if (!rows.length) return i.reply({ content: "الهوية غير موجودة.", ephemeral: true });
+        const identity = rows[0];
+        if (identity.status !== "pending") return i.reply({ content: "تمت معالجة هذه الهوية مسبقًا.", ephemeral: true });
+        await supabaseRequest("identities?id=eq." + encodeURIComponent(identityId) + "&guild_id=eq." + i.guild.id, "PATCH", { status: accepted ? "approved" : "rejected" }, "return=minimal");
+        await i.update({ embeds: [makeEmbed(accepted ? "تم اعتماد الهوية" : "تم رفض الهوية", "**الهوية:** " + identity.id + "\n**الاسم:** " + identity.name + "\n**العضو:** <@" + identity.user_id + ">\n**بواسطة:** " + i.user)], components: [] });
+        const member = await i.guild.members.fetch(identity.user_id).catch(() => null);
+        if (member) await member.send(accepted ? "تم اعتماد هويتك في LIGHTING TOWN: " + identity.id : "تم رفض طلب هويتك في LIGHTING TOWN: " + identity.id).catch(() => {});
         return;
       }
       if (id.startsWith("activation_accept_") || id.startsWith("activation_reject_")) {
