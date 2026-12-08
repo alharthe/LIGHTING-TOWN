@@ -6,9 +6,8 @@ const {
 const fs = require("node:fs");
 
 const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-if (!TOKEN || !CLIENT_ID || !GUILD_ID) throw new Error("Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID.");
+const GUILD_ID = process.env.GUILD_ID || null;
+if (!TOKEN) throw new Error("Missing DISCORD_TOKEN.");
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 const DB_FILE = "./database.json";
@@ -175,7 +174,9 @@ const commands = [
 ].map(x => x.toJSON());
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
-  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
+  const applicationId = client.application.id;
+  if (GUILD_ID) await rest.put(Routes.applicationGuildCommands(applicationId, GUILD_ID), { body: commands });
+  else await rest.put(Routes.applicationCommands(applicationId), { body: commands });
 }
 
 client.once("ready", async () => {
