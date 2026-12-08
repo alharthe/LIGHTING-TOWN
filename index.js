@@ -1269,3 +1269,158 @@ function deleteLawModal() {
 
   const section = new TextInputBuilder()
     .setCustomId
+// إنشاء لوحة إدارة القوانين
+function lawsControlPanel() {
+  const embed = makeEmbed(
+    "╭・⚙️・إدارة قوانين LIGHTING TOWN・╮",
+    "اختر العملية التي تريد تنفيذها من الأزرار التالية."
+  );
+
+  const row1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("laws_publish")
+      .setLabel("نشر القوانين")
+      .setEmoji("📜")
+      .setStyle(ButtonStyle.Success),
+
+    new ButtonBuilder()
+      .setCustomId("laws_add")
+      .setLabel("إضافة قانون")
+      .setEmoji("➕")
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId("laws_delete")
+      .setLabel("حذف قانون")
+      .setEmoji("🗑️")
+      .setStyle(ButtonStyle.Danger)
+  );
+
+  const row2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("laws_list")
+      .setLabel("عرض الأقسام")
+      .setEmoji("📚")
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embeds: [embed], components: [row1, row2] };
+}
+
+// إنشاء لوحة الخدمات
+function servicesPanel() {
+  const embed = makeEmbed(
+    "╭・🌟・LIGHTING TOWN・╮",
+    "مرحبًا بك في خدمات المدينة.\nاختر الخدمة المناسبة من الأزرار."
+  );
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("service_activation")
+      .setLabel("التفعيل")
+      .setEmoji("✅")
+      .setStyle(ButtonStyle.Success),
+
+    new ButtonBuilder()
+      .setCustomId("service_complaint")
+      .setLabel("شكوى")
+      .setEmoji("📩")
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId("service_ticket")
+      .setLabel("الدعم الفني")
+      .setEmoji("🎫")
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  return { embeds: [embed], components: [row] };
+}
+
+// إنشاء نافذة طلب التفعيل
+function activationModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("activation_modal")
+    .setTitle("طلب التفعيل");
+
+  const character = new TextInputBuilder()
+    .setCustomId("character")
+    .setLabel("اسم الشخصية")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true);
+
+  const age = new TextInputBuilder()
+    .setCustomId("age")
+    .setLabel("العمر")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(character),
+    new ActionRowBuilder().addComponents(age)
+  );
+
+  return modal;
+}
+
+// إنشاء نافذة الشكوى
+function complaintModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("complaint_modal")
+    .setTitle("تقديم شكوى");
+
+  const subject = new TextInputBuilder()
+    .setCustomId("subject")
+    .setLabel("موضوع الشكوى")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true);
+
+  const content = new TextInputBuilder()
+    .setCustomId("content")
+    .setLabel("اكتب الشكوى")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(subject),
+    new ActionRowBuilder().addComponents(content)
+  );
+
+  return modal;
+}
+
+// إنشاء قناة خاصة
+async function createPrivateChannel(guild, name, user, categoryId) {
+  const permissions = [
+    {
+      id: guild.roles.everyone.id,
+      deny: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory
+      ]
+    },
+    {
+      id: client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ManageChannels,
+        PermissionFlagsBits.ReadMessageHistory
+      ]
+    }
+  ];
+
+  const channel = await guild.channels.create({
+    name,
+    type: ChannelType.GuildText,
+    parent: categoryId || undefined,
+    permissionOverwrites: permissions
+  });
+
+  return channel;
+}
