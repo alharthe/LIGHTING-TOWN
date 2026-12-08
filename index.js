@@ -12,16 +12,50 @@ if (!TOKEN) throw new Error("Missing DISCORD_TOKEN.");
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 const DB_FILE = "./database.json";
 const DEFAULT_LAWS = [
-  ["التعريفات العامة", "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN."],
-  ["قواعد الإجرام", "القواعد المنظمة للأعمال الإجرامية."],
-  ["قواعد السرقات", "القواعد المنظمة للسرقات."],
-  ["العسكرية + CIA", "الأنظمة العسكرية والاستخباراتية."],
-  ["المناطق الآمنة", "قواعد المناطق الآمنة."],
-  ["المراكز الحكومية", "قواعد المراكز والجهات الحكومية."],
-  ["المحكمة", "الأنظمة القضائية."],
-  ["المستشفى", "قواعد المستشفى والخدمات الطبية."],
-  ["قواعد التفاوض", "الأنظمة المنظمة للتفاوض."]
-].map(([name, description]) => ({ name, description, laws: [] }));
+  { name: "التعريفات العامة", description: "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN.", laws: [
+    "VDM: استخدام المركبة لصدم أو دهس الآخرين دون مبرر تمثيلي.",
+    "RDM: الاعتداء أو إطلاق النار على الآخرين دون سبب أو سيناريو تمثيلي.",
+    "LAR: الخوف على الحياة والتصرف بما يحافظ على سلامة الشخصية عند التهديد.",
+    "حاجز السمع: عدم استخدام معلومات لا تستطيع الشخصية سماعها أو معرفتها داخل العالم التمثيلي.",
+    "القانون الذهبي: عدم رد الخطأ بالخطأ.",
+    "Roleplay: تقمص الشخصية والتصرف وفق خلفيتها والظروف المحيطة بها.",
+    "Metagaming: استخدام معلومات حصل عليها اللاعب خارج التمثيل داخل الشخصية.",
+    "Powergaming: فرض أفعال أو نتائج غير عادلة على شخصيات الآخرين أو تجاوز حدود الواقعية التمثيلية.",
+    "التغدير: ضربة على الرأس، وفق المعنى المعتمد في نظام GTA 5 لدى السيرفر."
+  ]},
+  { name: "قواعد الإجرام", description: "القواعد المنظمة للأعمال الإجرامية.", laws: [
+    "يجب أن يكون لكل عمل إجرامي سبب تمثيلي واضح وتسلسل أحداث مفهوم، ويُمنع الاعتداء العشوائي دون سيناريو.",
+    "يُمنع استغلال الثغرات أو تكرار الأفعال غير الواقعية لتحقيق مكاسب خارج إطار التمثيل."
+  ]},
+  { name: "قواعد السرقات", description: "القواعد المنظمة للسرقات.", laws: [
+    "تبدأ السرقة بسيناريو تمثيلي واضح، ويجب احترام التفاوض وقرارات الأطراف ضمن قواعد السيرفر.",
+    "يُمنع بدء سرقة أو احتجاز لمجرد الاستفزاز أو دون سبب تمثيلي مقبول."
+  ]},
+  { name: "العسكرية + CIA", description: "الأنظمة العسكرية والاستخباراتية.", laws: [
+    "يلتزم أفراد القطاعات العسكرية والاستخباراتية بالتسلسل القيادي والتعليمات المعتمدة داخل السيناريو.",
+    "يُمنع استخدام الصلاحيات أو المعلومات الوظيفية خارج حدود الشخصية أو لتحقيق منفعة شخصية."
+  ]},
+  { name: "المناطق الآمنة", description: "قواعد المناطق الآمنة.", laws: [
+    "يُمنع بدء الاعتداءات أو السرقات أو إجبار الآخرين على المشاركة في سيناريو إجرامي داخل المناطق الآمنة.",
+    "يجب احترام اللاعبين والممتلكات والمرافق داخل المنطقة الآمنة، وتُستثنى الحالات التي تنص عليها قوانين السيرفر صراحة."
+  ]},
+  { name: "المراكز الحكومية", description: "قواعد المراكز والجهات الحكومية.", laws: [
+    "تُحترم المراكز الحكومية ويُمنع تعطيل خدماتها أو اقتحامها دون سيناريو وموافقة القواعد المنظمة.",
+    "يُمنع انتحال صفة موظف حكومي أو استخدام رتبة وظيفية لا يملكها اللاعب."
+  ]},
+  { name: "المحكمة", description: "الأنظمة القضائية.", laws: [
+    "تُعرض الأدلة والدفوع ضمن سياق تمثيلي محترم، ويُمنع تزوير الأدلة أو مقاطعة الجلسة عمداً.",
+    "تُنفذ الأحكام الصادرة ضمن صلاحيات المحكمة وقواعد السيرفر، ويحق للأطراف طلب مراجعة وفق النظام المعتمد."
+  ]},
+  { name: "المستشفى", description: "قواعد المستشفى والخدمات الطبية.", laws: [
+    "يلتزم العاملون بالمستشفى بأدوارهم الطبية واحترام خصوصية المرضى وعدم استغلال صلاحيات العلاج.",
+    "تُدار حالات العلاج والإنعاش وفق سياق الحالة التمثيلية وتعليمات القطاع الطبي."
+  ]},
+  { name: "قواعد التفاوض", description: "الأنظمة المنظمة للتفاوض.", laws: [
+    "يجب أن يكون التفاوض واضحاً ومحترماً، ويُمنع تغيير الشروط بصورة تعسفية بعد قبولها.",
+    "تُمنح الأطراف فرصة معقولة للرد، ويُمنع استخدام معلومات خارج الشخصية للتأثير على التفاوض."
+  ]}
+];
 
 function loadDatabase() {
   let data = {};
@@ -34,7 +68,7 @@ function loadDatabase() {
   data.applications ||= {};
   data.tickets ||= {};
   data.complaints ||= {};
-  data.laws ||= DEFAULT_LAWS.map(x => ({ ...x, laws: [] }));
+  if (!Array.isArray(data.laws) || data.laws.reduce((n, s) => n + (s.laws?.length || 0), 0) === 0) data.laws = DEFAULT_LAWS.map(x => ({ ...x, laws: [...x.laws] }));
   data.sectors ||= {};
   data.nextMemberId ||= 1;
   return data;
@@ -172,6 +206,12 @@ const commands = [
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("send-message").setDescription("إرسال رسالة مخصصة إلى قناة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addChannelOption(o => o.setName("channel").setDescription("القناة التي ستُنشر فيها الرسالة").addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addStringOption(o => o.setName("title").setDescription("عنوان الرسالة").setRequired(true).setMaxLength(256))
+    .addStringOption(o => o.setName("text").setDescription("نص الرسالة").setRequired(true).setMaxLength(4000))
+    .addStringOption(o => o.setName("color").setDescription("لون الشريط بصيغة HEX مثل #C9A227"))
+    .addStringOption(o => o.setName("image").setDescription("رابط صورة اختياري").setMaxLength(500)),
   new SlashCommandBuilder().setName("sector").setDescription("إدارة القطاعات والوظائف والرتب").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
@@ -197,6 +237,22 @@ client.on("interactionCreate", async i => {
       if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); return i.editReply(await setupServer(i.guild)); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
+      if (i.commandName === "send-message") {
+        const channel = i.options.getChannel("channel", true);
+        const title = i.options.getString("title", true);
+        const text = i.options.getString("text", true);
+        const colorInput = i.options.getString("color") || "#C9A227";
+        const image = i.options.getString("image");
+        const hex = colorInput.replace(/^#/, "");
+        if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return i.reply({ content: "اللون غير صحيح. استخدم HEX مثل #C9A227.", ephemeral: true });
+        const embed = new EmbedBuilder().setColor(parseInt(hex, 16)).setTitle(title).setDescription(text).setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
+        if (image) {
+          if (!/^https?:\\/\\//i.test(image)) return i.reply({ content: "رابط الصورة يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
+          embed.setImage(image);
+        }
+        await channel.send({ embeds: [embed] });
+        return i.reply({ content: "تم إرسال الرسالة إلى " + channel + ".", ephemeral: true });
+      }
       if (i.commandName === "sector") {
         const action = i.options.getSubcommand();
         const sectorName = i.options.getString("sector") || i.options.getString("name");
