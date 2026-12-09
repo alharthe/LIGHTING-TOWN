@@ -365,6 +365,9 @@ const commands = [
     .addSubcommand(sc => sc.setName("shop-add").setDescription("إضافة منتج للمتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("price").setDescription("السعر").setRequired(true).setMinValue(1)).addIntegerOption(o => o.setName("stock").setDescription("المخزون").setRequired(true).setMinValue(0).setMaxValue(9999)))
     .addSubcommand(sc => sc.setName("shop-list").setDescription("عرض منتجات المتجر"))
     .addSubcommand(sc => sc.setName("shop-buy").setDescription("شراء منتج من المتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(99))),
+    .addSubcommand(sc => sc.setName("social").setDescription("منصة LIGHTING TOWN الاجتماعية").addStringOption(o => o.setName("action").setDescription("العملية").setRequired(true).addChoices({name:"نشر منشور",value:"post"},{name:"عرض المنشورات",value:"feed"})).addStringOption(o => o.setName("text").setDescription("محتوى المنشور").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("darkchat").setDescription("تطبيق Dark Chat التمثيلي").addStringOption(o => o.setName("action").setDescription("العملية").setRequired(true).addChoices({name:"نشر مجهول",value:"post"},{name:"عرض الرسائل",value:"feed"})).addStringOption(o => o.setName("text").setDescription("محتوى الرسالة").setMaxLength(400))),
+
 
 
   new SlashCommandBuilder().setName("employment").setDescription("نظام التوظيف بين قطاعات LIGHTING TOWN")
@@ -629,6 +632,23 @@ client.on("interactionCreate", async i => {
           saveDatabase();
           return i.reply({ content: "تم الشراء بنجاح. الإجمالي: " + total.toLocaleString("en-US") + ".", ephemeral: true });
         }
+      if (i.commandName === "town" && ["social","darkchat"].includes(i.options.getSubcommand())) {
+        const action = i.options.getSubcommand(), mode = i.options.getString("action", true), textBody = (i.options.getString("text") || "").trim();
+        const rp = db.rpSystems ||= {}; rp.socialFeed ||= []; rp.darkChatFeed ||= [];
+        if (mode === "post") {
+          if (!textBody) return i.reply({ content: "اكتب محتوى المنشور أولًا.", ephemeral: true });
+          if (action === "darkchat" && /<@|@everyone|@here/i.test(textBody)) return i.reply({ content: "لا يسمح بالمنشن داخل الرسائل المجهولة.", ephemeral: true });
+          const feed = action === "social" ? rp.socialFeed : rp.darkChatFeed;
+          feed.push({ userId: i.user.id, text: textBody, createdAt: new Date().toISOString() });
+          if (feed.length > 100) feed.splice(0, feed.length - 100);
+          saveDatabase();
+          return i.reply({ content: action === "social" ? "تم نشر منشورك." : "تم نشر رسالتك دون إظهار اسمك في واجهة Dark Chat.", ephemeral: true });
+        }
+        const feed = action === "social" ? rp.socialFeed : rp.darkChatFeed;
+        const posts = feed.slice(-10).reverse();
+        const body = posts.length ? posts.map((x,n) => (n+1) + ". " + (action === "social" ? "<@" + x.userId + ">" : "**مجهول**") + ": " + x.text).join("\\n\\n") : "لا توجد منشورات حاليًا.";
+        return i.reply({ embeds: [makeEmbed(action === "social" ? "منصة LIGHTING TOWN" : "Dark Chat", body)], ephemeral: true });
+      }
       }
 
       if (i.commandName === "resources") {
