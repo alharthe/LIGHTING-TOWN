@@ -79,7 +79,21 @@ function loadDatabase() {
   data.military.members ||= {};
   for (const name of ["SSF", "SWAT", "MTF", "CIA", "AIR"]) data.military.sectors[name] ||= { ranks: [], managerIds: [] };
   data.nextMemberId ||= 1;
+  seedMilitaryDefaults(data);
   return data;
+}
+function seedMilitaryDefaults(data) {
+  data.military ||= { sectors: {}, members: {} };
+  data.military.sectors ||= {}; data.military.members ||= {};
+  const policeRanks = ["جندي","جندي أول","عريف","وكيل رقيب","رقيب","رقيب أول","رئيس الرقباء","ملازم","ملازم أول","نقيب","رائد","مقدم","عقيد","عميد","اللواء","فريق","فريق أول","إدارة مركز شرطة","نائب رئيس شرطة","رئيس الشرطة","مستشار نائب وزير","نائب وزير","وزير"];
+  const ciaRanks = ["AGENT RECRUIT","TRAINEE AGENT","JUNIOR AGENT","SECRET AGENT","DEEP COVER AGENT","UNDERCOVER AGENT","DOUBLE AGENT","CASE OFFICER","INTELLIGENCE AGENT","FIELD AGENT","SENIOR AGENT","SPECIAL AGENT","SENIOR SPECIAL AGENT","CHIEF OF INTELLIGENCE","DEPUTY CHIEF","CHIEF OF OPERATIONS","ASSISTANT DIRECTOR","DEPUTY DIRECTOR ONLY ALEKSAN…","DIRECTOR ONLY AKAI SHOCAI"];
+  for (const name of ["SSF","SWAT","MTF","CIA","AIR","POLICE"]) data.military.sectors[name] ||= { ranks: [], managerIds: [] };
+  for (const [name, ranks, color] of [["POLICE", policeRanks, 0x3498DB], ["CIA", ciaRanks, 0x111111]]) {
+    const sector = data.military.sectors[name];
+    sector.ranks ||= []; sector.managerIds ||= [];
+    if (!sector.ranks.length) sector.ranks = [...ranks];
+    sector.color ||= color;
+  }
 }
 let db = loadDatabase();
 function saveDatabase() {
@@ -114,7 +128,7 @@ async function loadCloudDatabase(guildId) {
   if (rows[0]?.state && typeof rows[0].state === "object") {
     db = { ...db, ...rows[0].state };
     db.config ||= {}; db.members ||= {}; db.applications ||= {}; db.tickets ||= {};
-    db.complaints ||= {}; db.sectors ||= {};
+    db.complaints ||= {}; db.sectors ||= {}; seedMilitaryDefaults(db);
     if (!Array.isArray(db.laws) || !db.laws.length) db.laws = DEFAULT_LAWS.map(x => ({ ...x, laws: [...x.laws] }));
     console.log("Persistent LIGHTING TOWN data loaded from Supabase.");
   } else {
@@ -317,7 +331,10 @@ const commands = [
     .addSubcommand(sc => sc.setName("demote").setDescription("تنزيل رتبة عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("الرتبة الجديدة").setRequired(true)))
     .addSubcommand(sc => sc.setName("unit").setDescription("تعديل يونت عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("unit").setDescription("اليونت الجديد").setRequired(true)))
     .addSubcommand(sc => sc.setName("remove").setDescription("إزالة عسكري من القطاع").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)))
-    .addSubcommand(sc => sc.setName("list").setDescription("عرض أفراد قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true))),
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض أفراد قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)))
+    .addSubcommand(sc => sc.setName("role-create").setDescription("إنشاء رتبة Discord من رتب القطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("role-assign").setDescription("منح رتبة قطاع لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("role-remove").setDescription("إزالة رتبة قطاع من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true))),
   new SlashCommandBuilder().setName("sector").setDescription("إدارة القطاعات والوظائف والرتب").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
@@ -726,6 +743,28 @@ client.on("interactionCreate", async i => {
         }
         const sector = military.sectors[sectorName];
         if (action !== "login" && !sector) return i.reply({ content: "القطاع غير موجود. القطاعات المتاحة: " + Object.keys(military.sectors).join("، "), ephemeral: true });
+        if (action === "role-create" || action === "role-assign" || action === "role-remove") {
+          const targetSectorName = i.options.getString("sector", true), targetSector = military.sectors[targetSectorName];
+          if (!targetSector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManageSector(targetSectorName)) return i.reply({ content: "إدارة رتب Discord متاحة لمسؤول القطاع أو الإدارة.", ephemeral: true });
+          const rankName = i.options.getString("rank", true);
+          if (!(targetSector.ranks || []).includes(rankName)) return i.reply({ content: "الرتبة غير موجودة في قائمة القطاع. أضفها أولًا بأمر /military rank-add.", ephemeral: true });
+          let role = i.guild.roles.cache.find(r => r.name === rankName);
+          if (action === "role-create") {
+            if (!role) role = await i.guild.roles.create({ name: rankName, color: targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB), reason: "LIGHTING TOWN sector rank" });
+            else if (role.editable) await role.setColor(targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB));
+            return i.reply({ content: "تم تجهيز رتبة **" + role.name + "** بلون القطاع.", ephemeral: true });
+          }
+          const member = await i.guild.members.fetch(i.options.getUser("member", true).id);
+          if (!role) return i.reply({ content: "أنشئ رتبة Discord أولًا باستخدام /military role-create.", ephemeral: true });
+          if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة القطاع.", ephemeral: true });
+          if (action === "role-assign") {
+            await member.roles.add(role, "LIGHTING TOWN sector rank assignment");
+            return i.reply({ content: "تم منح " + member + " رتبة **" + role.name + "**.", ephemeral: true });
+          }
+          await member.roles.remove(role, "LIGHTING TOWN sector rank removal");
+          return i.reply({ content: "تمت إزالة رتبة **" + role.name + "** من " + member + ".", ephemeral: true });
+        }
         if (action === "rank-add") {
           if (!canManageSector(sectorName)) return i.reply({ content: "إضافة الرتب متاحة لمسؤول القطاع أو الإدارة.", ephemeral: true });
           const rank = i.options.getString("rank", true).trim();
