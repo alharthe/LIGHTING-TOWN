@@ -393,6 +393,24 @@ const commands = [
 
 
 
+  new SlashCommandBuilder().setName("trips").setDescription("نظام الرحلات")
+    .addSubcommand(sc => sc.setName("start").setDescription("بدء رحلة").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة").setMaxLength(80)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("end").setDescription("إنهاء الرحلة الحالية"))
+    .addSubcommand(sc => sc.setName("hurricane").setDescription("إنهاء الرحلة وتجديدها").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة الجديدة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة الجديدة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة").setMaxLength(80)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض الرحلة الحالية")),
+  new SlashCommandBuilder().setName("hospital").setDescription("نظام المستشفى والمسعفين")
+    .addSubcommand(sc => sc.setName("medic-role").setDescription("تحديد رتبة المسعفين").addRoleOption(o => o.setName("role").setDescription("رتبة المسعفين").setRequired(true)))
+    .addSubcommand(sc => sc.setName("revive").setDescription("تسجيل إنعاش تمثيلي لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true))),
+  new SlashCommandBuilder().setName("police").setDescription("نظام الشرطة والمستودع")
+    .addSubcommand(sc => sc.setName("storage-list").setDescription("عرض مستودع المستلزمات"))
+    .addSubcommand(sc => sc.setName("storage-role").setDescription("تحديد رتبة الوصول للمستودع").addRoleOption(o => o.setName("role").setDescription("رتبة الشرطة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("storage-add").setDescription("إضافة مستلزمات آمنة").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("storage-remove").setDescription("صرف مستلزمات").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999))),
+  new SlashCommandBuilder().setName("manufacturing").setDescription("نظام التصنيع وجمع المنتجات")
+    .addSubcommand(sc => sc.setName("recipe-add").setDescription("إضافة وصفة تصنيع").addStringOption(o => o.setName("name").setDescription("اسم الوصفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("material").setDescription("المادة المطلوبة").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("material-quantity").setDescription("كمية المادة لكل دفعة").setRequired(true).setMinValue(1).setMaxValue(999)).addStringOption(o => o.setName("output").setDescription("المنتج الناتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("output-quantity").setDescription("كمية الناتج لكل دفعة").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("recipe-list").setDescription("عرض وصفات التصنيع"))
+    .addSubcommand(sc => sc.setName("produce").setDescription("تصنيع دفعة من وصفة").addStringOption(o => o.setName("recipe").setDescription("اسم الوصفة").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("batches").setDescription("عدد الدفعات").setRequired(true).setMinValue(1).setMaxValue(50)))
+    .addSubcommand(sc => sc.setName("collect").setDescription("استلام المنتجات المصنّعة").addStringOption(o => o.setName("recipe").setDescription("اسم الوصفة").setRequired(true).setMaxLength(60))),
   new SlashCommandBuilder().setName("employment").setDescription("نظام التوظيف بين قطاعات LIGHTING TOWN")
     .addSubcommand(sc => sc.setName("apply").setDescription("تقديم طلب توظيف").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true).setMaxLength(40)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("note").setDescription("نبذة عن طلبك").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("list").setDescription("عرض طلبات التوظيف"))
@@ -519,8 +537,22 @@ client.on("interactionCreate", async i => {
           "\n**الرتبة:** " + record.rank + "\n**اليونت:** " + (record.unit || "غير محدد") +
           "\n**الحالة:** " + (record.status || "على رأس العمل"))], ephemeral: true });
       }
-      if (i.commandName === "town") {
-        const action = i.options.getSubcommand();
+      if (["town", "trips", "hospital", "police"].includes(i.commandName)) {
+        const rawAction = i.options.getSubcommand();
+        const aliases = {
+          trips: { start: "trip-start", end: "trip-end", hurricane: "trip-hurricane", list: "trip-list" },
+          hospital: { "medic-role": "medic-role", revive: "revive" },
+          police: { "storage-list": "storage-list", "storage-role": "storage-role", "storage-add": "storage-add", "storage-remove": "storage-remove" }
+        };
+        const action = aliases[i.commandName]?.[rawAction] || rawAction;
+        const allowed = {
+          trips: ["trip-start", "trip-end", "trip-hurricane", "trip-list"],
+          hospital: ["medic-role", "revive"],
+          police: ["storage-list", "storage-role", "storage-add", "storage-remove"]
+        };
+        if (i.commandName !== "town" && !allowed[i.commandName].includes(action)) {
+          return i.reply({ content: "هذا الخيار غير متاح ضمن هذه اللوحة.", ephemeral: true });
+        }
         const rp = db.rpSystems ||= { serverStatus: "متاح", trips: {}, inventories: {}, storage: {}, cars: {}, shop: {}, phones: {} };
         rp.trips ||= {}; rp.inventories ||= {}; rp.storage ||= {}; rp.cars ||= {}; rp.shop ||= {}; rp.phones ||= {};
         const denyUnsafe = value => /\b(gun|weapon|firearm|drug|cannabis|cocaine|heroin|ammo|explosive)\b|سلاح|أسلحة|مخدر|حشيش|ذخيرة|متفجر/i.test(value);
@@ -674,6 +706,70 @@ client.on("interactionCreate", async i => {
       }
       }
 
+      if (i.commandName === "manufacturing") {
+        const action = i.options.getSubcommand();
+        const manufacturing = db.manufacturing ||= { recipes: {}, queue: {} };
+        manufacturing.recipes ||= {};
+        manufacturing.queue ||= {};
+        const clean = value => String(value || "").trim();
+        if (action === "recipe-add") {
+          if (!isAdmin(i)) return i.reply({ content: "إضافة وصفات التصنيع للإدارة فقط.", ephemeral: true });
+          const name = clean(i.options.getString("name", true));
+          const material = clean(i.options.getString("material", true));
+          const output = clean(i.options.getString("output", true));
+          if (denyUnsafe(name) || denyUnsafe(material) || denyUnsafe(output)) {
+            return i.reply({ content: "هذه الوصفة تحتوي على مواد غير متاحة في نظام التصنيع.", ephemeral: true });
+          }
+          if (manufacturing.recipes[name]) return i.reply({ content: "اسم الوصفة مستخدم بالفعل.", ephemeral: true });
+          manufacturing.recipes[name] = {
+            name, material, materialQuantity: i.options.getInteger("material-quantity", true),
+            output, outputQuantity: i.options.getInteger("output-quantity", true),
+            createdBy: i.user.id, createdAt: new Date().toISOString()
+          };
+          saveDatabase();
+          return i.reply({ content: "تمت إضافة وصفة **" + name + "** بنجاح.", ephemeral: true });
+        }
+        if (action === "recipe-list") {
+          const recipes = Object.values(manufacturing.recipes);
+          const body = recipes.length ? recipes.map(x => "**" + x.name + "**\nالمادة: " + x.material + " × " + x.materialQuantity + "\nالناتج: " + x.output + " × " + x.outputQuantity).join("\n\n") : "لا توجد وصفات تصنيع بعد.";
+          return i.reply({ embeds: [makeEmbed("وصفات تصنيع LIGHTING TOWN", body)], ephemeral: true });
+        }
+        if (action === "produce") {
+          const name = clean(i.options.getString("recipe", true));
+          const batches = i.options.getInteger("batches", true);
+          const recipe = manufacturing.recipes[name];
+          if (!recipe) return i.reply({ content: "الوصفة غير موجودة. استخدم /manufacturing recipe-list.", ephemeral: true });
+          const inventory = (db.rpSystems ||= {}).inventories ||= {};
+          const bag = inventory[i.user.id] ||= [];
+          const material = bag.find(x => x.name.toLowerCase() === recipe.material.toLowerCase());
+          const needed = recipe.materialQuantity * batches;
+          if (!material || material.quantity < needed) return i.reply({ content: "المواد غير كافية. تحتاج إلى **" + needed + "** من " + recipe.material + ".", ephemeral: true });
+          material.quantity -= needed;
+          if (material.quantity === 0) inventory[i.user.id] = bag.filter(x => x !== material);
+          const queue = manufacturing.queue[i.user.id] ||= [];
+          const queued = queue.find(x => x.recipe === name);
+          const quantity = recipe.outputQuantity * batches;
+          if (queued) queued.quantity += quantity;
+          else queue.push({ recipe: name, output: recipe.output, quantity });
+          saveDatabase();
+          return i.reply({ content: "اكتمل التصنيع. أُضيف **" + quantity + "** من **" + recipe.output + "** إلى قائمة الاستلام. استخدم /manufacturing collect.", ephemeral: true });
+        }
+        if (action === "collect") {
+          const name = clean(i.options.getString("recipe", true));
+          const queue = manufacturing.queue[i.user.id] ||= [];
+          const ready = queue.find(x => x.recipe === name);
+          if (!ready || ready.quantity < 1) return i.reply({ content: "لا توجد منتجات جاهزة للاستلام لهذه الوصفة.", ephemeral: true });
+          const inventory = (db.rpSystems ||= {}).inventories ||= {};
+          const bag = inventory[i.user.id] ||= [];
+          const existing = bag.find(x => x.name.toLowerCase() === ready.output.toLowerCase());
+          if (existing) existing.quantity += ready.quantity;
+          else bag.push({ name: ready.output, quantity: ready.quantity });
+          const collected = ready.quantity, output = ready.output;
+          manufacturing.queue[i.user.id] = queue.filter(x => x !== ready);
+          saveDatabase();
+          return i.reply({ content: "استلمت **" + collected + "** من **" + output + "** وأُضيفت إلى حقيبتك.", ephemeral: true });
+        }
+      }
       if (i.commandName === "resources") {
         const action = i.options.getSubcommand();
         db.resourceSites ||= {}; db.resourceCooldowns ||= {};
