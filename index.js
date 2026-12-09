@@ -310,6 +310,11 @@ const commands = [
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
+  new SlashCommandBuilder().setName("money").setDescription("LIGHTING TOWN BANK — الحسابات والتحويلات")
+    .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
+    .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
+    .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
+    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
       { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
@@ -341,6 +346,24 @@ const commands = [
     .addSubcommand(sc => sc.setName("rank").setDescription("إضافة رتبة إلى وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الرتبة").setRequired(true)))
     .addSubcommand(sc => sc.setName("manager").setDescription("تعيين مسؤول للقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("job-manager").setDescription("تعيين مسؤول لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب")),
+  new SlashCommandBuilder().setName("jobs").setDescription("لوحة موحدة للوظائف والقطاعات والرتب والتوظيف")
+    .addSubcommand(sc => sc.setName("sector-add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
+    .addSubcommand(sc => sc.setName("job-add").setDescription("إضافة وظيفة داخل قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("rank-add").setDescription("إضافة رتبة لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الرتبة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("manager-set").setDescription("تعيين مسؤول قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
+    .addSubcommand(sc => sc.setName("job-manager-set").setDescription("تعيين مسؤول وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
+    .addSubcommand(sc => sc.setName("sector-list").setDescription("عرض القطاعات والوظائف والرتب"))
+    .addSubcommand(sc => sc.setName("apply").setDescription("تقديم طلب توظيف").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true).setMaxLength(40)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("note").setDescription("نبذة عن طلبك").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("applications").setDescription("عرض طلبات التوظيف التي يمكنك مراجعتها"))
+    .addSubcommand(sc => sc.setName("review").setDescription("قبول أو رفض طلب توظيف").addStringOption(o => o.setName("id").setDescription("رقم الطلب").setRequired(true)).addStringOption(o => o.setName("decision").setDescription("القرار").setRequired(true).addChoices({name:"قبول",value:"approved"},{name:"رفض",value:"rejected"}))),
+  new SlashCommandBuilder().setName("minidress").setDescription("إدارة القطاعات والوظائف والرتب")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
+    .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("rank").setDescription("إضافة رتبة إلى وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الرتبة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("manager").setDescription("تعيين مسؤول للقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
+    .addSubcommand(sc => sc.setName("job-manager").setDescription("تعيين مسؤول لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب")),
   new SlashCommandBuilder().setName("town").setDescription("أنظمة LIGHTING TOWN الإضافية")
     .addSubcommand(sc => sc.setName("status").setDescription("عرض حالة السيرفر"))
@@ -462,7 +485,7 @@ client.on("interactionCreate", async i => {
           return i.reply({ embeds: [makeEmbed("نتيجة جهاز التبصيم", "**رقم الهوية:** " + x.id + "\n**صاحب الهوية:** <@" + x.user_id + ">\n**الاسم:** " + x.name + "\n**العمر:** " + x.age + "\n**المدينة:** " + x.city + "\n**الجنس:** " + x.gender + "\n**الحالة:** " + x.status)], ephemeral: true });
         }
       }
-      if (i.commandName === "bank") {
+      if (["bank", "money"].includes(i.commandName)) {
         const action = i.options.getSubcommand();
         if (action === "balance") {
           const account = await ensureBankAccount(i.guild.id, i.user.id);
@@ -682,8 +705,9 @@ client.on("interactionCreate", async i => {
         db.resourceCooldowns[key] = now; saveDatabase();
         return i.reply({ content: "جمعت وحدة واحدة من **" + site.material + "** في موقع **" + site.name + "** وأضيفت إلى حقيبتك.", ephemeral: true });
       }
-      if (i.commandName === "employment") {
-        const action = i.options.getSubcommand();
+      if (i.commandName === "employment" || (i.commandName === "jobs" && ["apply", "applications", "review"].includes(i.options.getSubcommand()))) {
+        const rawAction = i.options.getSubcommand();
+        const action = rawAction === "applications" ? "list" : rawAction;
         db.applications ||= {}; db.sectors ||= {};
         if (action === "apply") {
           const sectorName = i.options.getString("sector", true).trim(), jobName = i.options.getString("job", true).trim();
@@ -860,8 +884,9 @@ client.on("interactionCreate", async i => {
         await channel.send({ embeds: [embed] });
         return i.reply({ content: "تم إرسال الرسالة إلى " + channel + ".", ephemeral: true });
       }
-      if (i.commandName === "sector") {
-        const action = i.options.getSubcommand();
+      if (["sector", "minidress", "jobs"].includes(i.commandName) && !["apply", "applications", "review"].includes(i.options.getSubcommand())) {
+        const rawAction = i.options.getSubcommand();
+        const action = i.commandName === "jobs" ? ({"sector-add":"add","job-add":"job","rank-add":"rank","manager-set":"manager","job-manager-set":"job-manager","sector-list":"list"}[rawAction] || rawAction) : rawAction;
         if (action === "list") {
           const names = Object.keys(db.sectors);
           if (!names.length) return i.reply({ content: "لا توجد قطاعات مضافة حتى الآن.", ephemeral: true });
