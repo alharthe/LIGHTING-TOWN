@@ -348,6 +348,17 @@ const commands = [
     .addSubcommand(sc => sc.setName("shop-list").setDescription("عرض منتجات المتجر"))
     .addSubcommand(sc => sc.setName("shop-buy").setDescription("شراء منتج من المتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(99))),
 
+
+  new SlashCommandBuilder().setName("employment").setDescription("نظام التوظيف بين قطاعات LIGHTING TOWN")
+    .addSubcommand(sc => sc.setName("apply").setDescription("تقديم طلب توظيف").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true).setMaxLength(40)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("note").setDescription("نبذة عن طلبك").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض طلبات التوظيف"))
+    .addSubcommand(sc => sc.setName("review").setDescription("قبول أو رفض طلب توظيف").addStringOption(o => o.setName("id").setDescription("رقم الطلب").setRequired(true)).addStringOption(o => o.setName("decision").setDescription("قرار الطلب").setRequired(true).addChoices({name:"قبول",value:"approved"},{name:"رفض",value:"rejected"}))),
+  new SlashCommandBuilder().setName("property").setDescription("نظام المنازل والمقرات")
+    .addSubcommand(sc => sc.setName("add").setDescription("إضافة عقار للشراء").addStringOption(o => o.setName("name").setDescription("اسم العقار").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("type").setDescription("نوع العقار").setRequired(true).addChoices({name:"منزل",value:"home"},{name:"مقر",value:"headquarters"})).addIntegerOption(o => o.setName("price").setDescription("السعر").setRequired(true).setMinValue(1)))
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض المنازل والمقرات"))
+    .addSubcommand(sc => sc.setName("buy").setDescription("شراء منزل أو مقر").addStringOption(o => o.setName("name").setDescription("اسم العقار").setRequired(true).setMaxLength(60)))
+    .addSubcommand(sc => sc.setName("my").setDescription("عرض ممتلكاتي")),
+
 ].map(x => x.toJSON());
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
@@ -589,6 +600,61 @@ client.on("interactionCreate", async i => {
         }
       }
 
+      if (i.commandName === "employment") {
+        const action = i.options.getSubcommand();
+        db.applications ||= {}; db.sectors ||= {};
+        if (action === "apply") {
+          const sectorName = i.options.getString("sector", true).trim(), jobName = i.options.getString("job", true).trim();
+          const sector = db.sectors[sectorName], job = sector?.jobs?.[jobName];
+          if (!job) return i.reply({ content: "القطاع أو الوظيفة غير موجودة. تحقق من الأسماء في /sector list.", ephemeral: true });
+          const pending = Object.values(db.applications).find(x => x.guildId === i.guild.id && x.userId === i.user.id && x.sector === sectorName && x.job === jobName && x.status === "pending");
+          if (pending) return i.reply({ content: "لديك طلب قيد المراجعة لهذه الوظيفة بالفعل: " + pending.id, ephemeral: true });
+          const id = "APP-" + Date.now().toString(36).toUpperCase();
+          db.applications[id] = { id, guildId: i.guild.id, userId: i.user.id, sector: sectorName, job: jobName, note: i.options.getString("note") || "لم يضف ملاحظة", status: "pending", createdAt: new Date().toISOString() };
+          saveDatabase();
+          return i.reply({ content: "تم إرسال طلبك إلى مسؤولي القطاع. رقم الطلب: **" + id + "**", ephemeral: true });
+        }
+        if (action === "list") {
+          const rows = Object.values(db.applications).filter(x => x.guildId === i.guild.id && x.status === "pending" &&
+            (isAdmin(i) || (db.sectors[x.sector]?.managerIds || []).includes(i.user.id) || (db.sectors[x.sector]?.jobs?.[x.job]?.managerIds || []).includes(i.user.id)));
+          const body = rows.length ? rows.slice(0, 15).map(x => "**" + x.id + "** — <@" + x.userId + "> — " + x.sector + " / " + x.job + "\n" + x.note).join("\n\n") : "لا توجد طلبات معلقة ضمن صلاحياتك.";
+          return i.reply({ embeds: [makeEmbed("طلبات التوظيف المعلقة", body)], ephemeral: true });
+        }
+        const id = i.options.getString("id", true).trim(), application = db.applications[id];
+        if (!application || application.guildId !== i.guild.id) return i.reply({ content: "رقم الطلب غير موجود.", ephemeral: true });
+        const sector = db.sectors[application.sector];
+        const allowed = isAdmin(i) || (sector?.managerIds || []).includes(i.user.id) || (sector?.jobs?.[application.job]?.managerIds || []).includes(i.user.id);
+        if (!allowed) return i.reply({ content: "هذا الطلب مخصص لمسؤولي القطاع أو الوظيفة.", ephemeral: true });
+        if (application.status !== "pending") return i.reply({ content: "تمت معالجة هذا الطلب مسبقًا.", ephemeral: true });
+        application.status = i.options.getString("decision", true);
+        application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString(); saveDatabase();
+        const applicant = await i.guild.members.fetch(application.userId).catch(() => null);
+        if (applicant) await applicant.send(application.status === "approved" ? "تم قبول طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job : "تم رفض طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job).catch(() => {});
+        return i.reply({ content: "تم " + (application.status === "approved" ? "قبول" : "رفض") + " الطلب **" + id + "**.", ephemeral: true });
+      }
+      if (i.commandName === "property") {
+        const action = i.options.getSubcommand();
+        db.properties ||= {};
+        if (action === "add") {
+          if (!isAdmin(i)) return i.reply({ content: "إضافة العقارات للإدارة فقط.", ephemeral: true });
+          const name = i.options.getString("name", true).trim(), type = i.options.getString("type", true), price = i.options.getInteger("price", true);
+          if (db.properties[name]) return i.reply({ content: "هذا العقار موجود مسبقًا.", ephemeral: true });
+          db.properties[name] = { name, type, price, ownerId: null, addedBy: i.user.id, createdAt: new Date().toISOString() }; saveDatabase();
+          return i.reply({ content: "تمت إضافة العقار **" + name + "** إلى قائمة الشراء.", ephemeral: true });
+        }
+        if (action === "list" || action === "my") {
+          const rows = Object.values(db.properties).filter(x => action !== "my" || x.ownerId === i.user.id);
+          const body = rows.length ? rows.slice(0, 20).map(x => "**" + x.name + "** — " + (x.type === "home" ? "منزل" : "مقر") + " — " + Number(x.price).toLocaleString("en-US") + (x.ownerId ? " — المالك: <@" + x.ownerId + ">" : " — متاح للشراء")).join("\n") : "لا توجد عقارات في القائمة.";
+          return i.reply({ embeds: [makeEmbed(action === "my" ? "ممتلكاتي" : "المنازل والمقرات", body)], ephemeral: true });
+        }
+        const name = i.options.getString("name", true).trim(), property = db.properties[name];
+        if (!property) return i.reply({ content: "العقار غير موجود. استخدم /property list.", ephemeral: true });
+        if (property.ownerId) return i.reply({ content: "هذا العقار مملوك بالفعل.", ephemeral: true });
+        await ensureBankAccount(i.guild.id, i.user.id);
+        await supabaseRequest("rpc/adjust_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: i.user.id, p_amount: property.price, p_action: "deduct" });
+        property.ownerId = i.user.id; property.purchasedAt = new Date().toISOString(); saveDatabase();
+        return i.reply({ content: "تم شراء **" + property.name + "** بنجاح مقابل " + Number(property.price).toLocaleString("en-US") + ".", ephemeral: true });
+      }
       if (!isAdmin(i) && i.commandName !== "military") return i.reply({ content: "هذا الأمر للإدارة فقط.", ephemeral: true });
       if (i.commandName === "activate") {
         const member = await i.guild.members.fetch(i.options.getUser("member", true).id);
