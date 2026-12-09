@@ -324,8 +324,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("rank").setDescription("إضافة رتبة إلى وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الرتبة").setRequired(true)))
     .addSubcommand(sc => sc.setName("manager").setDescription("تعيين مسؤول للقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("job-manager").setDescription("تعيين مسؤول لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
-    .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب"))
-
+    .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب")),
   new SlashCommandBuilder().setName("town").setDescription("أنظمة LIGHTING TOWN الإضافية")
     .addSubcommand(sc => sc.setName("status").setDescription("عرض حالة السيرفر"))
     .addSubcommand(sc => sc.setName("status-set").setDescription("تحديث حالة السيرفر").addStringOption(o => o.setName("text").setDescription("الحالة الجديدة").setRequired(true).setMaxLength(180)))
