@@ -336,6 +336,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("inventory-add").setDescription("إضافة غرض للحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("item").setDescription("اسم الغرض").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
     .addSubcommand(sc => sc.setName("inventory-remove").setDescription("حذف غرض من الحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("item").setDescription("اسم الغرض").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
     .addSubcommand(sc => sc.setName("storage-list").setDescription("عرض مستودع المستلزمات"))
+    .addSubcommand(sc => sc.setName("storage-role").setDescription("تحديد رتبة الوصول لمستودع الشرطة").addRoleOption(o => o.setName("role").setDescription("رتبة الشرطة").setRequired(true)))
     .addSubcommand(sc => sc.setName("storage-add").setDescription("إضافة مستلزمات آمنة للمستودع").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
     .addSubcommand(sc => sc.setName("storage-remove").setDescription("صرف مستلزمات من المستودع").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
     .addSubcommand(sc => sc.setName("medic-role").setDescription("تحديد رتبة المسعفين").addRoleOption(o => o.setName("role").setDescription("رتبة المسعفين").setRequired(true)))
@@ -358,6 +359,13 @@ const commands = [
     .addSubcommand(sc => sc.setName("list").setDescription("عرض المنازل والمقرات"))
     .addSubcommand(sc => sc.setName("buy").setDescription("شراء منزل أو مقر").addStringOption(o => o.setName("name").setDescription("اسم العقار").setRequired(true).setMaxLength(60)))
     .addSubcommand(sc => sc.setName("my").setDescription("عرض ممتلكاتي")),
+
+
+  new SlashCommandBuilder().setName("resources").setDescription("نظام مواقع جمع الموارد العامة")
+    .addSubcommand(sc => sc.setName("site-add").setDescription("إضافة موقع جمع موارد").addStringOption(o => o.setName("name").setDescription("اسم الموقع").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("material").setDescription("نوع المورد").setRequired(true).addChoices({name:"خشب",value:"خشب"},{name:"حجر",value:"حجر"},{name:"معدن",value:"معدن"},{name:"قماش",value:"قماش"},{name:"طعام",value:"طعام"},{name:"ماء",value:"ماء"})))
+    .addSubcommand(sc => sc.setName("site-list").setDescription("عرض مواقع جمع الموارد"))
+    .addSubcommand(sc => sc.setName("collect").setDescription("جمع مورد من موقع").addStringOption(o => o.setName("site").setDescription("اسم الموقع").setRequired(true).setMaxLength(60)))
+    .addSubcommand(sc => sc.setName("site-remove").setDescription("حذف موقع جمع موارد").addStringOption(o => o.setName("name").setDescription("اسم الموقع").setRequired(true).setMaxLength(60))),
 
 ].map(x => x.toJSON());
 async function registerCommands() {
@@ -526,9 +534,15 @@ client.on("interactionCreate", async i => {
           saveDatabase();
           return i.reply({ content: action === "inventory-add" ? "تمت إضافة الغرض إلى الحقيبة." : "تم حذف الكمية من الحقيبة.", ephemeral: true });
         }
+        if (action === "storage-role") {
+          if (!isAdmin(i)) return i.reply({ content: "تحديد صلاحية المستودع للإدارة فقط.", ephemeral: true });
+          rp.storageRoleId = i.options.getRole("role", true).id; saveDatabase();
+          return i.reply({ content: "تم تحديد رتبة الوصول إلى مستودع الشرطة.", ephemeral: true });
+        }
         if (action === "storage-list") {
+          if (rp.storageRoleId && !isAdmin(i) && !i.member.roles.cache.has(rp.storageRoleId)) return i.reply({ content: "عرض مستودع الشرطة مخصص للرتبة المحددة.", ephemeral: true });
           const rows = Object.entries(rp.storage);
-          return i.reply({ embeds: [makeEmbed("مستودع المستلزمات", rows.length ? rows.map(([name, quantity]) => "• " + name + " × " + quantity).join("\n") : "المستودع فارغ.")], ephemeral: true });
+          return i.reply({ embeds: [makeEmbed("مستودع مستلزمات الشرطة", rows.length ? rows.map(([name, quantity]) => "• " + name + " × " + quantity).join("\n") : "المستودع فارغ.")], ephemeral: true });
         }
         if (action === "storage-add" || action === "storage-remove") {
           if (!isAdmin(i)) return i.reply({ content: "إدارة المستودع للإدارة فقط.", ephemeral: true });
@@ -600,6 +614,37 @@ client.on("interactionCreate", async i => {
         }
       }
 
+      if (i.commandName === "resources") {
+        const action = i.options.getSubcommand();
+        db.resourceSites ||= {}; db.resourceCooldowns ||= {};
+        if (action === "site-add") {
+          if (!isAdmin(i)) return i.reply({ content: "إضافة مواقع الموارد للإدارة فقط.", ephemeral: true });
+          const name = i.options.getString("name", true).trim(), material = i.options.getString("material", true);
+          if (db.resourceSites[name]) return i.reply({ content: "الموقع موجود مسبقًا.", ephemeral: true });
+          db.resourceSites[name] = { name, material, createdBy: i.user.id, createdAt: new Date().toISOString() }; saveDatabase();
+          return i.reply({ content: "تمت إضافة موقع جمع **" + material + "** باسم **" + name + "**.", ephemeral: true });
+        }
+        if (action === "site-list") {
+          const rows = Object.values(db.resourceSites);
+          return i.reply({ embeds: [makeEmbed("مواقع جمع الموارد", rows.length ? rows.map(x => "• **" + x.name + "** — المورد: " + x.material).join("\n") : "لا توجد مواقع مضافة.")], ephemeral: true });
+        }
+        if (action === "site-remove") {
+          if (!isAdmin(i)) return i.reply({ content: "حذف مواقع الموارد للإدارة فقط.", ephemeral: true });
+          const name = i.options.getString("name", true).trim();
+          if (!db.resourceSites[name]) return i.reply({ content: "الموقع غير موجود.", ephemeral: true });
+          delete db.resourceSites[name]; saveDatabase();
+          return i.reply({ content: "تم حذف الموقع.", ephemeral: true });
+        }
+        const name = i.options.getString("site", true).trim(), site = db.resourceSites[name];
+        if (!site) return i.reply({ content: "الموقع غير موجود. استخدم /resources site-list.", ephemeral: true });
+        const key = i.guild.id + ":" + i.user.id, now = Date.now(), last = Number(db.resourceCooldowns[key] || 0);
+        if (now - last < 30000) return i.reply({ content: "انتظر " + Math.ceil((30000 - (now - last)) / 1000) + " ثانية قبل جمع مورد آخر.", ephemeral: true });
+        const bag = (db.rpSystems ||= {}).inventories ||= {};
+        const items = bag[i.user.id] ||= [], existing = items.find(x => x.name === site.material);
+        if (existing) existing.quantity += 1; else items.push({ name: site.material, quantity: 1 });
+        db.resourceCooldowns[key] = now; saveDatabase();
+        return i.reply({ content: "جمعت وحدة واحدة من **" + site.material + "** في موقع **" + site.name + "** وأضيفت إلى حقيبتك.", ephemeral: true });
+      }
       if (i.commandName === "employment") {
         const action = i.options.getSubcommand();
         db.applications ||= {}; db.sectors ||= {};
