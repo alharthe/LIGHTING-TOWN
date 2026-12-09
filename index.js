@@ -330,6 +330,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("status-set").setDescription("تحديث حالة السيرفر").addStringOption(o => o.setName("text").setDescription("الحالة الجديدة").setRequired(true).setMaxLength(180)))
     .addSubcommand(sc => sc.setName("trip-start").setDescription("بدء رحلة").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة").setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("trip-end").setDescription("إنهاء الرحلة الحالية"))
+    .addSubcommand(sc => sc.setName("trip-hurricane").setDescription("إنهاء الرحلة الحالية وتجديدها").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة الجديدة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة الجديدة").setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة الجديدة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة الجديدة").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("trip-list").setDescription("عرض الرحلة الحالية"))
     .addSubcommand(sc => sc.setName("inventory").setDescription("عرض الحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(false)))
     .addSubcommand(sc => sc.setName("inventory-add").setDescription("إضافة غرض للحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("item").setDescription("اسم الغرض").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
@@ -475,6 +476,14 @@ client.on("interactionCreate", async i => {
           saveDatabase();
           return i.reply({ embeds: [makeEmbed("╭・✈️・رحلات LIGHTING TOWN・╮", "**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\n**الوقت:** " + rp.trips[i.guild.id].time + "\n**أخبار الرحلة:** " + rp.trips[i.guild.id].news)] });
         }
+        if (action === "trip-hurricane") {
+          if (!isAdmin(i)) return i.reply({ content: "تجديد الرحلات للإدارة فقط.", ephemeral: true });
+          const previous = rp.trips[i.guild.id];
+          if (previous?.active) { previous.active = false; previous.endedAt = new Date().toISOString(); }
+          rp.trips[i.guild.id] = { active: true, owner: i.options.getString("owner", true), assistant: i.options.getString("assistant") || "غير محدد", time: i.options.getString("time", true), news: i.options.getString("news") || "لا توجد أخبار", startedBy: i.user.id, startedAt: new Date().toISOString(), renewedAfterHurricane: true };
+          saveDatabase();
+          return i.reply({ embeds: [makeEmbed("🌪️ تم تجديد الرحلة", "تم إنهاء الرحلة السابقة وبدء رحلة جديدة.\\n**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\\n**الوقت:** " + rp.trips[i.guild.id].time + "\\n**الأخبار:** " + rp.trips[i.guild.id].news)] });
+        }
         if (action === "trip-list") {
           const trip = rp.trips[i.guild.id];
           if (!trip?.active) return i.reply({ content: "لا توجد رحلة نشطة حاليًا.", ephemeral: true });
@@ -570,6 +579,7 @@ client.on("interactionCreate", async i => {
           const item = i.options.getString("item", true).trim(), quantity = i.options.getInteger("quantity", true), product = rp.shop[item];
           if (!product || product.stock < quantity) return i.reply({ content: "المنتج غير موجود أو الكمية غير متوفرة.", ephemeral: true });
           const total = product.price * quantity;
+          await ensureBankAccount(i.guild.id, i.user.id);
           await supabaseRequest("rpc/adjust_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: i.user.id, p_amount: total, p_action: "deduct" });
           product.stock -= quantity;
           const bag = rp.inventories[i.user.id] ||= [], existing = bag.find(x => x.name === item);
