@@ -886,6 +886,9 @@ client.on("interactionCreate", async i => {
       }
       if (["sector", "minidress", "jobs"].includes(i.commandName) && !["apply", "applications", "review"].includes(i.options.getSubcommand())) {
         const rawAction = i.options.getSubcommand();
+        if (i.commandName === "jobs" && !["apply", "applications", "review"].includes(rawAction) && !isAdmin(i)) {
+          return i.reply({ content: "إدارة القطاعات والوظائف والرتب للإدارة فقط.", ephemeral: true });
+        }
         const action = i.commandName === "jobs" ? ({"sector-add":"add","job-add":"job","rank-add":"rank","manager-set":"manager","job-manager-set":"job-manager","sector-list":"list"}[rawAction] || rawAction) : rawAction;
         if (action === "list") {
           const names = Object.keys(db.sectors);
