@@ -325,6 +325,29 @@ const commands = [
     .addSubcommand(sc => sc.setName("manager").setDescription("تعيين مسؤول للقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("job-manager").setDescription("تعيين مسؤول لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("عضو السيرفر المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب"))
+
+  new SlashCommandBuilder().setName("town").setDescription("أنظمة LIGHTING TOWN الإضافية")
+    .addSubcommand(sc => sc.setName("status").setDescription("عرض حالة السيرفر"))
+    .addSubcommand(sc => sc.setName("status-set").setDescription("تحديث حالة السيرفر").addStringOption(o => o.setName("text").setDescription("الحالة الجديدة").setRequired(true).setMaxLength(180)))
+    .addSubcommand(sc => sc.setName("trip-start").setDescription("بدء رحلة").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة").setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("trip-end").setDescription("إنهاء الرحلة الحالية"))
+    .addSubcommand(sc => sc.setName("trip-list").setDescription("عرض الرحلة الحالية"))
+    .addSubcommand(sc => sc.setName("inventory").setDescription("عرض الحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(false)))
+    .addSubcommand(sc => sc.setName("inventory-add").setDescription("إضافة غرض للحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("item").setDescription("اسم الغرض").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("inventory-remove").setDescription("حذف غرض من الحقيبة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("item").setDescription("اسم الغرض").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("storage-list").setDescription("عرض مستودع المستلزمات"))
+    .addSubcommand(sc => sc.setName("storage-add").setDescription("إضافة مستلزمات آمنة للمستودع").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("storage-remove").setDescription("صرف مستلزمات من المستودع").addStringOption(o => o.setName("item").setDescription("اسم المستلزم").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(999)))
+    .addSubcommand(sc => sc.setName("medic-role").setDescription("تحديد رتبة المسعفين").addRoleOption(o => o.setName("role").setDescription("رتبة المسعفين").setRequired(true)))
+    .addSubcommand(sc => sc.setName("revive").setDescription("تسجيل إنعاش تمثيلي لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)))
+    .addSubcommand(sc => sc.setName("phone-set").setDescription("تحديث حالة حسابك في الجوال").addStringOption(o => o.setName("status").setDescription("الحالة").setRequired(true).setMaxLength(100)))
+    .addSubcommand(sc => sc.setName("phone-message").setDescription("إرسال رسالة خاصة عبر الجوال").addUserOption(o => o.setName("member").setDescription("المستلم").setRequired(true)).addStringOption(o => o.setName("text").setDescription("الرسالة").setRequired(true).setMaxLength(1000)))
+    .addSubcommand(sc => sc.setName("car-add").setDescription("تسجيل مركبة لعضو").addUserOption(o => o.setName("member").setDescription("المالك").setRequired(true)).addStringOption(o => o.setName("vehicle").setDescription("اسم المركبة").setRequired(true).setMaxLength(80)))
+    .addSubcommand(sc => sc.setName("car-list").setDescription("عرض المركبات المسجلة").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(false)))
+    .addSubcommand(sc => sc.setName("shop-add").setDescription("إضافة منتج للمتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("price").setDescription("السعر").setRequired(true).setMinValue(1)).addIntegerOption(o => o.setName("stock").setDescription("المخزون").setRequired(true).setMinValue(0).setMaxValue(9999)))
+    .addSubcommand(sc => sc.setName("shop-list").setDescription("عرض منتجات المتجر"))
+    .addSubcommand(sc => sc.setName("shop-buy").setDescription("شراء منتج من المتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(99))),
+
 ].map(x => x.toJSON());
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
@@ -434,6 +457,129 @@ client.on("interactionCreate", async i => {
           "\n**الرتبة:** " + record.rank + "\n**اليونت:** " + (record.unit || "غير محدد") +
           "\n**الحالة:** " + (record.status || "على رأس العمل"))], ephemeral: true });
       }
+      if (i.commandName === "town") {
+        const action = i.options.getSubcommand();
+        const rp = db.rpSystems ||= { serverStatus: "متاح", trips: {}, inventories: {}, storage: {}, cars: {}, shop: {}, phones: {} };
+        rp.trips ||= {}; rp.inventories ||= {}; rp.storage ||= {}; rp.cars ||= {}; rp.shop ||= {}; rp.phones ||= {};
+        const denyUnsafe = value => /\b(gun|weapon|firearm|drug|cannabis|cocaine|heroin|ammo|explosive)\b|سلاح|أسلحة|مخدر|حشيش|ذخيرة|متفجر/i.test(value);
+        const member = action.startsWith("inventory") ? (i.options.getUser("member") || i.user) : i.options.getUser("member");
+        if (action === "status") return i.reply({ embeds: [makeEmbed("حالة سيرفر LIGHTING TOWN", rp.serverStatus || "متاح")], ephemeral: true });
+        if (action === "status-set") {
+          if (!isAdmin(i)) return i.reply({ content: "تحديث حالة السيرفر للإدارة فقط.", ephemeral: true });
+          rp.serverStatus = i.options.getString("text", true).trim(); saveDatabase();
+          return i.reply({ content: "تم تحديث حالة السيرفر.", ephemeral: true });
+        }
+        if (action === "trip-start") {
+          if (!isAdmin(i)) return i.reply({ content: "إدارة الرحلات للإدارة فقط.", ephemeral: true });
+          if (rp.trips[i.guild.id]?.active) return i.reply({ content: "توجد رحلة نشطة بالفعل. أنهها أولًا.", ephemeral: true });
+          rp.trips[i.guild.id] = { active: true, owner: i.options.getString("owner", true), assistant: i.options.getString("assistant") || "غير محدد", time: i.options.getString("time", true), news: i.options.getString("news") || "لا توجد أخبار", startedBy: i.user.id, startedAt: new Date().toISOString() };
+          saveDatabase();
+          return i.reply({ embeds: [makeEmbed("╭・✈️・رحلات LIGHTING TOWN・╮", "**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\n**الوقت:** " + rp.trips[i.guild.id].time + "\n**أخبار الرحلة:** " + rp.trips[i.guild.id].news)] });
+        }
+        if (action === "trip-list") {
+          const trip = rp.trips[i.guild.id];
+          if (!trip?.active) return i.reply({ content: "لا توجد رحلة نشطة حاليًا.", ephemeral: true });
+          return i.reply({ embeds: [makeEmbed("الرحلة الحالية", "**صاحب الرحلة:** " + trip.owner + "\n**المساعد:** " + trip.assistant + "\n**الوقت:** " + trip.time + "\n**الأخبار:** " + trip.news)] });
+        }
+        if (action === "trip-end") {
+          if (!isAdmin(i)) return i.reply({ content: "إنهاء الرحلات للإدارة فقط.", ephemeral: true });
+          if (!rp.trips[i.guild.id]?.active) return i.reply({ content: "لا توجد رحلة نشطة.", ephemeral: true });
+          rp.trips[i.guild.id].active = false; rp.trips[i.guild.id].endedAt = new Date().toISOString(); saveDatabase();
+          return i.reply("تم إنهاء الرحلة. يمكنك بدء رحلة جديدة متى رغبت.");
+        }
+        if (action === "inventory") {
+          const rows = rp.inventories[member.id] || [];
+          return i.reply({ embeds: [makeEmbed("حقيبة " + member.username, rows.length ? rows.map(x => "• " + x.name + " × " + x.quantity).join("\n") : "الحقيبة فارغة.")], ephemeral: true });
+        }
+        if (action === "inventory-add" || action === "inventory-remove") {
+          if (!isAdmin(i)) return i.reply({ content: "إدارة الحقائب للإدارة فقط.", ephemeral: true });
+          const item = i.options.getString("item", true).trim(), quantity = i.options.getInteger("quantity", true);
+          if (denyUnsafe(item)) return i.reply({ content: "هذا النوع من الأغراض غير متاح في نظام المستودع والحقيبة.", ephemeral: true });
+          const rows = rp.inventories[member.id] ||= [];
+          const existing = rows.find(x => x.name.toLowerCase() === item.toLowerCase());
+          if (action === "inventory-add") {
+            if (existing) existing.quantity += quantity; else rows.push({ name: item, quantity });
+          } else {
+            if (!existing || existing.quantity < quantity) return i.reply({ content: "الكمية غير متوفرة في الحقيبة.", ephemeral: true });
+            existing.quantity -= quantity;
+            if (!existing.quantity) rp.inventories[member.id] = rows.filter(x => x !== existing);
+          }
+          saveDatabase();
+          return i.reply({ content: action === "inventory-add" ? "تمت إضافة الغرض إلى الحقيبة." : "تم حذف الكمية من الحقيبة.", ephemeral: true });
+        }
+        if (action === "storage-list") {
+          const rows = Object.entries(rp.storage);
+          return i.reply({ embeds: [makeEmbed("مستودع المستلزمات", rows.length ? rows.map(([name, quantity]) => "• " + name + " × " + quantity).join("\n") : "المستودع فارغ.")], ephemeral: true });
+        }
+        if (action === "storage-add" || action === "storage-remove") {
+          if (!isAdmin(i)) return i.reply({ content: "إدارة المستودع للإدارة فقط.", ephemeral: true });
+          const item = i.options.getString("item", true).trim(), quantity = i.options.getInteger("quantity", true);
+          if (denyUnsafe(item)) return i.reply({ content: "يسمح هنا بالمستلزمات غير المؤذية فقط.", ephemeral: true });
+          const current = Number(rp.storage[item] || 0);
+          if (action === "storage-remove" && current < quantity) return i.reply({ content: "الكمية غير متوفرة في المستودع.", ephemeral: true });
+          rp.storage[item] = action === "storage-add" ? current + quantity : current - quantity;
+          if (!rp.storage[item]) delete rp.storage[item];
+          saveDatabase();
+          return i.reply({ content: "تم تحديث المستودع.", ephemeral: true });
+        }
+        if (action === "medic-role") {
+          if (!isAdmin(i)) return i.reply({ content: "تحديد رتبة المسعفين للإدارة فقط.", ephemeral: true });
+          rp.medicRoleId = i.options.getRole("role", true).id; saveDatabase();
+          return i.reply({ content: "تم تحديد رتبة المسعفين.", ephemeral: true });
+        }
+        if (action === "revive") {
+          const medicRoleId = rp.medicRoleId;
+          if (!isAdmin(i) && !(medicRoleId && i.member.roles.cache.has(medicRoleId))) return i.reply({ content: "أمر الإنعاش التمثيلي للمسعفين فقط.", ephemeral: true });
+          const target = i.options.getUser("member", true);
+          return i.reply({ embeds: [makeEmbed("تم تسجيل إنعاش تمثيلي", "تم تسجيل خدمة الإنعاش للعضو " + target + " بواسطة " + i.user + ".")] });
+        }
+        if (action === "phone-set") {
+          const status = i.options.getString("status", true).trim();
+          rp.phones[i.user.id] = { status, updatedAt: new Date().toISOString() }; saveDatabase();
+          return i.reply({ content: "تم تحديث حالة حسابك في الجوال.", ephemeral: true });
+        }
+        if (action === "phone-message") {
+          const target = i.options.getUser("member", true), body = i.options.getString("text", true).trim();
+          if (target.bot || target.id === i.user.id) return i.reply({ content: "اختر عضوًا آخر لاستلام الرسالة.", ephemeral: true });
+          await target.send({ embeds: [makeEmbed("رسالة جوال LIGHTING TOWN", "**من:** " + i.user.username + "\n\n" + body)] }).catch(() => null);
+          return i.reply({ content: "إذا كانت الرسائل الخاصة متاحة لدى المستلم، فقد أُرسلت إليه.", ephemeral: true });
+        }
+        if (action === "car-add") {
+          if (!isAdmin(i)) return i.reply({ content: "تسجيل المركبات للإدارة فقط.", ephemeral: true });
+          const target = i.options.getUser("member", true), vehicle = i.options.getString("vehicle", true).trim();
+          const rows = rp.cars[target.id] ||= [];
+          rows.push({ vehicle, addedBy: i.user.id, addedAt: new Date().toISOString() }); saveDatabase();
+          return i.reply({ content: "تم تسجيل المركبة للعضو " + target + ".", ephemeral: true });
+        }
+        if (action === "car-list") {
+          const target = i.options.getUser("member") || i.user;
+          const rows = rp.cars[target.id] || [];
+          return i.reply({ embeds: [makeEmbed("مركبات " + target.username, rows.length ? rows.map((x,n) => (n+1) + ". " + x.vehicle).join("\n") : "لا توجد مركبات مسجلة.")], ephemeral: true });
+        }
+        if (action === "shop-add") {
+          if (!isAdmin(i)) return i.reply({ content: "إدارة المتجر للإدارة فقط.", ephemeral: true });
+          const item = i.options.getString("item", true).trim(), price = i.options.getInteger("price", true), stock = i.options.getInteger("stock", true);
+          if (denyUnsafe(item)) return i.reply({ content: "هذا المنتج غير متاح في المتجر.", ephemeral: true });
+          rp.shop[item] = { price, stock }; saveDatabase();
+          return i.reply({ content: "تمت إضافة المنتج إلى المتجر.", ephemeral: true });
+        }
+        if (action === "shop-list") {
+          const rows = Object.entries(rp.shop);
+          return i.reply({ embeds: [makeEmbed("متجر LIGHTING TOWN", rows.length ? rows.map(([name,x]) => "• " + name + " — السعر: " + x.price + " — المتوفر: " + x.stock).join("\n") : "لا توجد منتجات حاليًا.")], ephemeral: true });
+        }
+        if (action === "shop-buy") {
+          const item = i.options.getString("item", true).trim(), quantity = i.options.getInteger("quantity", true), product = rp.shop[item];
+          if (!product || product.stock < quantity) return i.reply({ content: "المنتج غير موجود أو الكمية غير متوفرة.", ephemeral: true });
+          const total = product.price * quantity;
+          await supabaseRequest("rpc/adjust_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: i.user.id, p_amount: total, p_action: "deduct" });
+          product.stock -= quantity;
+          const bag = rp.inventories[i.user.id] ||= [], existing = bag.find(x => x.name === item);
+          if (existing) existing.quantity += quantity; else bag.push({ name: item, quantity });
+          saveDatabase();
+          return i.reply({ content: "تم الشراء بنجاح. الإجمالي: " + total.toLocaleString("en-US") + ".", ephemeral: true });
+        }
+      }
+
       if (!isAdmin(i) && i.commandName !== "military") return i.reply({ content: "هذا الأمر للإدارة فقط.", ephemeral: true });
       if (i.commandName === "activate") {
         const member = await i.guild.members.fetch(i.options.getUser("member", true).id);
