@@ -253,6 +253,30 @@ async function grantApplicationReviewAccess(guild, userId) {
     ViewChannel: true, SendMessages: false, ReadMessageHistory: true
   });
 }
+async function publishPendingApplications(guild) {
+  const channel = db.config?.applicationsChannelId
+    ? await guild.channels.fetch(db.config.applicationsChannelId).catch(() => null) : null;
+  if (!channel) return 0;
+  let postedCount = 0;
+  db.applications ||= {};
+  for (const application of Object.values(db.applications)) {
+    if (application.guildId !== guild.id || application.status !== "pending" || application.reviewMessageId) continue;
+    const row = new ActionRowBuilder().addComponents(
+      button("jobapp_accept_" + application.id, "قبول الطلب", ButtonStyle.Success, "✅"),
+      button("jobapp_reject_" + application.id, "رفض الطلب", ButtonStyle.Danger, "✖️")
+    );
+    const posted = await channel.send({
+      embeds: [makeEmbed("طلب توظيف جديد | " + application.id,
+        "**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**النبذة:**\n" + (application.note || "لم يضف ملاحظة"))],
+      components: [row]
+    });
+    application.reviewChannelId = channel.id;
+    application.reviewMessageId = posted.id;
+    postedCount++;
+  }
+  if (postedCount) saveDatabase();
+  return postedCount;
+}
 async function sendPanels(guild) {
   const a = await guild.channels.fetch(db.config.activationChannelId).catch(() => null);
   const c = await guild.channels.fetch(db.config.complaintsChannelId).catch(() => null);
@@ -891,10 +915,19 @@ client.on("interactionCreate", async i => {
         const allowed = isAdmin(i) || (sector?.managerIds || []).includes(i.user.id) || (sector?.jobs?.[application.job]?.managerIds || []).includes(i.user.id);
         if (!allowed) return i.reply({ content: "هذا الطلب مخصص لمسؤولي القطاع أو الوظيفة.", ephemeral: true });
         if (application.status !== "pending") return i.reply({ content: "تمت معالجة هذا الطلب مسبقًا.", ephemeral: true });
-        application.status = i.options.getString("decision", true);
-        application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString(); saveDatabase();
+        const decision = i.options.getString("decision", true);
         const applicant = await i.guild.members.fetch(application.userId).catch(() => null);
-        if (applicant) await applicant.send(application.status === "approved" ? "تم قبول طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job : "تم رفض طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job).catch(() => {});
+        if (decision === "approved" && job?.roleId) {
+          const role = await i.guild.roles.fetch(job.roleId).catch(() => null);
+          if (!applicant || !role) return i.reply({ content: "تعذر منح رتبة الوظيفة؛ تأكد من وجود العضو والرتبة المرتبطة.", ephemeral: true });
+          if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة الوظيفة.", ephemeral: true });
+          await applicant.roles.add(role, "LIGHTING TOWN job application approved");
+        }
+        application.status = decision;
+        application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString(); saveDatabase();
+        if (applicant) await applicant.send(decision === "approved" ? "تم قبول طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job : "تم رفض طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job).catch(() => {});
+        const logChannel = db.config?.logsChannelId ? await i.guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
+        if (logChannel) await logChannel.send({ embeds: [makeEmbed("قرار طلب توظيف", "**الطلب:** " + id + "\n**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**القرار:** " + (decision === "approved" ? "قبول" : "رفض") + "\n**المراجع:** " + i.user)] }).catch(() => {});
         return i.reply({ content: "تم " + (application.status === "approved" ? "قبول" : "رفض") + " الطلب **" + id + "**.", ephemeral: true });
       }
       if (i.commandName === "property") {
@@ -1039,7 +1072,7 @@ client.on("interactionCreate", async i => {
         db.config[keys[system]] = channel.id; saveDatabase();
         return i.reply({ content: "تم ربط **" + system + "** بـ " + channel + ". لن ينشئ البوت قنوات إعداد تلقائيًا.", ephemeral: true });
       }
-      if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); const result = await setupServer(i.guild); await sendPanels(i.guild); return i.editReply(result + " وتم نشر لوحات التفعيل والشكاوى والدعم. راجع القنوات الجديدة في السيرفر."); }
+      if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); const result = await setupServer(i.guild); await sendPanels(i.guild); const pendingCount = await publishPendingApplications(i.guild); return i.editReply(result + " وتم نشر لوحات التفعيل والشكاوى والدعم. كما تمت مزامنة " + pendingCount + " طلب توظيف معلق إلى قناة طلبات القطاعات."); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
       if (i.commandName === "send-message") {
@@ -1181,6 +1214,8 @@ client.on("interactionCreate", async i => {
         if (applicant) await applicant.send(accepted
           ? "تم قبول طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + "."
           : "نعتذر، تم رفض طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + ".").catch(() => {});
+        const logChannel = db.config?.logsChannelId ? await i.guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
+        if (logChannel) await logChannel.send({ embeds: [makeEmbed("قرار طلب توظيف", "**الطلب:** " + application.id + "\n**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**القرار:** " + (accepted ? "قبول" : "رفض") + "\n**المراجع:** " + i.user)] }).catch(() => {});
         return;
       }
       if (id.startsWith("case_claim_")) {
