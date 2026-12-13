@@ -106,6 +106,7 @@ function saveDatabase() {
       method: "POST",
       headers: {
         apikey: SUPABASE_SECRET_KEY,
+        Authorization: "Bearer " + SUPABASE_SECRET_KEY,
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates,return=minimal"
       },
@@ -122,7 +123,7 @@ async function loadCloudDatabase(guildId) {
   }
   const endpoint = SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/bot_state?guild_id=eq." +
     encodeURIComponent(guildId) + "&select=state";
-  const response = await fetch(endpoint, { headers: { apikey: SUPABASE_SECRET_KEY } });
+  const response = await fetch(endpoint, { headers: { apikey: SUPABASE_SECRET_KEY, Authorization: "Bearer " + SUPABASE_SECRET_KEY } });
   if (!response.ok) throw new Error("Supabase load failed: " + response.status + " " + await response.text());
   const rows = await response.json();
   if (rows[0]?.state && typeof rows[0].state === "object") {
@@ -139,7 +140,7 @@ async function loadCloudDatabase(guildId) {
 }
 async function supabaseRequest(path, method = "GET", body = null, prefer = null) {
   if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) throw new Error("Supabase credentials are missing.");
-  const headers = { apikey: SUPABASE_SECRET_KEY };
+  const headers = { apikey: SUPABASE_SECRET_KEY, Authorization: "Bearer " + SUPABASE_SECRET_KEY };
   if (body !== null) headers["Content-Type"] = "application/json";
   if (prefer) headers.Prefer = prefer;
   const response = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + path, {
