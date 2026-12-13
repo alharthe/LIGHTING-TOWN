@@ -306,8 +306,9 @@ const commands = [
     .addSubcommand(sc => sc.setName("delete").setDescription("حذف هوية").addStringOption(o => o.setName("id").setDescription("رقم الهوية").setRequired(true)))
     .addSubcommand(sc => sc.setName("registry").setDescription("سجل هويات عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)))
     .addSubcommand(sc => sc.setName("fingerprint").setDescription("البحث بالبصمة").addStringOption(o => o.setName("id").setDescription("رقم الهوية").setRequired(true))),
-  new SlashCommandBuilder().setName("bank").setDescription("نظام البنك")
+  new SlashCommandBuilder().setName("money").setDescription("جميع خدمات الأموال والبنك")
     .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
+    .addSubcommand(sc => sc.setName("statement").setDescription("كشف حسابك وآخر تحديث للرصيد"))
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
@@ -500,7 +501,7 @@ client.on("interactionCreate", async i => {
           return i.reply({ embeds: [makeEmbed("نتيجة جهاز التبصيم", "**رقم الهوية:** " + x.id + "\n**صاحب الهوية:** <@" + x.user_id + ">\n**الاسم:** " + x.name + "\n**العمر:** " + x.age + "\n**المدينة:** " + x.city + "\n**الجنس:** " + x.gender + "\n**الحالة:** " + x.status)], ephemeral: true });
         }
       }
-      if (i.commandName === "bank") {
+      if (i.commandName === "money") {
         const action = i.options.getSubcommand();
         if (action === "manager-role") {
           if (!isAdmin(i)) return i.reply({ content: "تحديد رتبة إدارة البنك للإدارة العليا فقط.", ephemeral: true });
@@ -513,6 +514,13 @@ client.on("interactionCreate", async i => {
           const account = await ensureBankAccount(i.guild.id, i.user.id);
           return i.reply({ embeds: [makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب العام:** " + account.account_id + "\n**الرصيد:** " + Number(account.balance).toLocaleString("en-US"))], ephemeral: true });
         }
+        if (action === "statement") {
+          const rows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id + "&select=account_id,balance,created_at,updated_at");
+          const account = rows[0] || await ensureBankAccount(i.guild.id, i.user.id);
+          const created = account.created_at ? new Date(account.created_at).toLocaleString("ar-SA") : "غير متاح";
+          const updated = account.updated_at ? new Date(account.updated_at).toLocaleString("ar-SA") : "لا توجد عمليات مسجلة";
+          return i.reply({ embeds: [makeEmbed("كشف حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب:** " + account.account_id + "\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") + "\n**تاريخ فتح الحساب:** " + created + "\n**آخر تحديث للرصيد:** " + updated + "\n\nملاحظة: سجل تفاصيل الحركات المالية غير مفعّل في قاعدة البيانات حاليًا.")], ephemeral: true });
+        }
         if (action === "transfer") {
           const accountInput = i.options.getString("account", true).trim();
           const amount = i.options.getInteger("amount", true);
@@ -520,7 +528,7 @@ client.on("interactionCreate", async i => {
           const mentionId = accountInput.match(/\d{15,22}/)?.[0];
           if (mentionId) recipientRows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&user_id=eq." + mentionId + "&select=user_id,account_id");
           if (!recipientRows.length) recipientRows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&account_id=eq." + encodeURIComponent(accountInput.toUpperCase()) + "&select=user_id,account_id");
-          if (!recipientRows.length) return i.reply({ content: "لم يتم العثور على الحساب. اطلب من صاحبه استخدام /bank balance لمعرفة رقم حسابه.", ephemeral: true });
+          if (!recipientRows.length) return i.reply({ content: "لم يتم العثور على الحساب. اطلب من صاحبه استخدام /money balance لمعرفة رقم حسابه.", ephemeral: true });
           const targetId = recipientRows[0].user_id;
           if (targetId === i.user.id) return i.reply({ content: "لا يمكنك التحويل إلى حسابك نفسه.", ephemeral: true });
           await supabaseRequest("rpc/transfer_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: targetId, p_amount: amount });
