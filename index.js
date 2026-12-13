@@ -962,7 +962,7 @@ client.on("interactionCreate", async i => {
         db.config[keys[system]] = channel.id; saveDatabase();
         return i.reply({ content: "تم ربط **" + system + "** بـ " + channel + ". لن ينشئ البوت قنوات إعداد تلقائيًا.", ephemeral: true });
       }
-      if (i.commandName === "setup") return i.reply({ content: "إعداد LIGHTING TOWN لا ينشئ قنوات تلقائيًا. استخدم /set-channel واختر القنوات الموجودة بنفسك، ثم /panels لنشر اللوحات.", ephemeral: true });
+      if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); const result = await setupServer(i.guild); await sendPanels(i.guild); return i.editReply(result + " وتم نشر لوحات التفعيل والشكاوى والدعم. راجع القنوات الجديدة في السيرفر."); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
       if (i.commandName === "send-message") {
