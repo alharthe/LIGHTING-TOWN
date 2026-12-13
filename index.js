@@ -912,7 +912,8 @@ client.on("interactionCreate", async i => {
         const id = i.options.getString("id", true).trim(), application = db.applications[id];
         if (!application || application.guildId !== i.guild.id) return i.reply({ content: "رقم الطلب غير موجود.", ephemeral: true });
         const sector = db.sectors[application.sector];
-        const allowed = isAdmin(i) || (sector?.managerIds || []).includes(i.user.id) || (sector?.jobs?.[application.job]?.managerIds || []).includes(i.user.id);
+        const job = sector?.jobs?.[application.job];
+        const allowed = isAdmin(i) || (sector?.managerIds || []).includes(i.user.id) || (job?.managerIds || []).includes(i.user.id);
         if (!allowed) return i.reply({ content: "هذا الطلب مخصص لمسؤولي القطاع أو الوظيفة.", ephemeral: true });
         if (application.status !== "pending") return i.reply({ content: "تمت معالجة هذا الطلب مسبقًا.", ephemeral: true });
         const decision = i.options.getString("decision", true);
