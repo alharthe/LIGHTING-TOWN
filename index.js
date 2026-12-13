@@ -580,7 +580,26 @@ client.on("interactionCreate", async i => {
           const account = rows[0] || await ensureBankAccount(i.guild.id, i.user.id);
           const created = account.created_at ? new Date(account.created_at).toLocaleString("ar-SA") : "غير متاح";
           const updated = account.updated_at ? new Date(account.updated_at).toLocaleString("ar-SA") : "لا توجد عمليات مسجلة";
-          return i.reply({ embeds: [makeEmbed("كشف حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب:** " + account.account_id + "\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") + "\n**تاريخ فتح الحساب:** " + created + "\n**آخر تحديث للرصيد:** " + updated + "\n\nملاحظة: سجل تفاصيل الحركات المالية غير مفعّل في قاعدة البيانات حاليًا.")], ephemeral: true });
+          const ledger = await supabaseRequest("bank_ledger?guild_id=eq." + i.guild.id +
+            "&or=(actor_id.eq." + i.user.id + ",target_id.eq." + i.user.id + ")" +
+            "&select=action,amount,actor_id,target_id,created_at&order=created_at.desc&limit=8");
+          const actionLabels = { add: "إيداع", deduct: "خصم", transfer: "تحويل" };
+          const history = ledger.length ? ledger.map((entry, index) => {
+            let direction = actionLabels[entry.action] || entry.action;
+            if (entry.action === "transfer") direction += entry.actor_id === i.user.id
+              ? " إلى <@" + entry.target_id + ">"
+              : " من <@" + entry.actor_id + ">";
+            else if (entry.action === "add") direction += " بواسطة <@" + entry.actor_id + ">";
+            else if (entry.action === "deduct") direction += " بواسطة <@" + entry.actor_id + ">";
+            return (index + 1) + ". **" + direction + "** — " +
+              Number(entry.amount).toLocaleString("en-US") + " — " +
+              new Date(entry.created_at).toLocaleString("ar-SA");
+          }).join("\\n") : "لا توجد حركات مالية مسجلة حتى الآن.";
+          return i.reply({ embeds: [makeEmbed("كشف حساب LIGHTING TOWN BANK",
+            "**صاحب الحساب:** " + i.user + "\\n**رقم الحساب:** " + account.account_id +
+            "\\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") +
+            "\\n**تاريخ فتح الحساب:** " + created + "\\n**آخر تحديث للرصيد:** " + updated +
+            "\\n\\n**آخر الحركات المالية:**\\n" + history)], ephemeral: true });
         }
         if (action === "transfer") {
           const accountInput = i.options.getString("account", true).trim();
