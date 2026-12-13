@@ -311,11 +311,13 @@ const commands = [
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
+    .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
   new SlashCommandBuilder().setName("money").setDescription("LIGHTING TOWN BANK — الحسابات والتحويلات")
     .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
+    .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
       { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
@@ -506,6 +508,13 @@ client.on("interactionCreate", async i => {
       }
       if (["bank", "money"].includes(i.commandName)) {
         const action = i.options.getSubcommand();
+        if (action === "manager-role") {
+          if (!isAdmin(i)) return i.reply({ content: "تحديد رتبة إدارة البنك للإدارة العليا فقط.", ephemeral: true });
+          const role = i.options.getRole("role", true);
+          db.config.bankManagerRoleId = role.id;
+          saveDatabase();
+          return i.reply({ content: "تم تحديد رتبة **" + role.name + "** لإضافة وخصم الأموال في البنك.", ephemeral: true });
+        }
         if (action === "balance") {
           const account = await ensureBankAccount(i.guild.id, i.user.id);
           return i.reply({ embeds: [makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب العام:** " + account.account_id + "\n**الرصيد:** " + Number(account.balance).toLocaleString("en-US"))], ephemeral: true });
@@ -523,7 +532,8 @@ client.on("interactionCreate", async i => {
           await supabaseRequest("rpc/transfer_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: targetId, p_amount: amount });
           return i.reply({ content: "تم تحويل **" + amount.toLocaleString("en-US") + "** إلى <@" + targetId + "> بنجاح.", ephemeral: true });
         }
-        if (!isAdmin(i)) return i.reply({ content: "إضافة وخصم الأموال للإدارة فقط.", ephemeral: true });
+        const bankManager = db.config.bankManagerRoleId && i.member?.roles?.cache?.has(db.config.bankManagerRoleId);
+        if (!isAdmin(i) && !bankManager) return i.reply({ content: "إضافة وخصم الأموال للإدارة أو رتبة إدارة البنك المحددة فقط.", ephemeral: true });
         const member = i.options.getUser("member", true);
         const amount = i.options.getInteger("amount", true);
         const kind = action === "add" ? "add" : "deduct";
