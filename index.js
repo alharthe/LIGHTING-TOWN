@@ -594,12 +594,12 @@ client.on("interactionCreate", async i => {
             return (index + 1) + ". **" + direction + "** — " +
               Number(entry.amount).toLocaleString("en-US") + " — " +
               new Date(entry.created_at).toLocaleString("ar-SA");
-          }).join("\\n") : "لا توجد حركات مالية مسجلة حتى الآن.";
+          }).join("\n") : "لا توجد حركات مالية مسجلة حتى الآن.";
           return i.reply({ embeds: [makeEmbed("كشف حساب LIGHTING TOWN BANK",
-            "**صاحب الحساب:** " + i.user + "\\n**رقم الحساب:** " + account.account_id +
-            "\\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") +
-            "\\n**تاريخ فتح الحساب:** " + created + "\\n**آخر تحديث للرصيد:** " + updated +
-            "\\n\\n**آخر الحركات المالية:**\\n" + history)], ephemeral: true });
+            "**صاحب الحساب:** " + i.user + "\n**رقم الحساب:** " + account.account_id +
+            "\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") +
+            "\n**تاريخ فتح الحساب:** " + created + "\n**آخر تحديث للرصيد:** " + updated +
+            "\n\n**آخر الحركات المالية:**\n" + history)], ephemeral: true });
         }
         if (action === "transfer") {
           const accountInput = i.options.getString("account", true).trim();
@@ -895,7 +895,7 @@ client.on("interactionCreate", async i => {
           if (previous?.active) { previous.active = false; previous.endedAt = new Date().toISOString(); }
           rp.trips[i.guild.id] = { active: true, owner: i.options.getString("owner", true), assistant: i.options.getString("assistant") || "غير محدد", time: i.options.getString("time", true), news: i.options.getString("news") || "لا توجد أخبار", startedBy: i.user.id, startedAt: new Date().toISOString(), renewedAfterHurricane: true };
           saveDatabase();
-          return i.reply({ embeds: [makeEmbed("🌪️ تم تجديد الرحلة", "تم إنهاء الرحلة السابقة وبدء رحلة جديدة.\\n**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\\n**الوقت:** " + rp.trips[i.guild.id].time + "\\n**الأخبار:** " + rp.trips[i.guild.id].news)] });
+          return i.reply({ embeds: [makeEmbed("🌪️ تم تجديد الرحلة", "تم إنهاء الرحلة السابقة وبدء رحلة جديدة.\n**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\n**الوقت:** " + rp.trips[i.guild.id].time + "\n**الأخبار:** " + rp.trips[i.guild.id].news)] });
         }
         if (action === "trip-list") {
           const trip = rp.trips[i.guild.id];
@@ -1020,7 +1020,7 @@ client.on("interactionCreate", async i => {
         }
         const feed = action === "social" ? rp.socialFeed : rp.darkChatFeed;
         const posts = feed.slice(-10).reverse();
-        const body = posts.length ? posts.map((x,n) => (n+1) + ". " + (action === "social" ? "<@" + x.userId + ">" : "**مجهول**") + ": " + x.text).join("\\n\\n") : "لا توجد منشورات حاليًا.";
+        const body = posts.length ? posts.map((x,n) => (n+1) + ". " + (action === "social" ? "<@" + x.userId + ">" : "**مجهول**") + ": " + x.text).join("\n\n") : "لا توجد منشورات حاليًا.";
         return i.reply({ embeds: [makeEmbed(action === "social" ? "منصة LIGHTING TOWN" : "Dark Chat", body)], ephemeral: true });
       }
       }
