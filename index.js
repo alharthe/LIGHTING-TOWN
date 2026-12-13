@@ -7,7 +7,7 @@ const fs = require("node:fs");
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID || null;
-const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim().replace(/^[`"\x27]+|[`"\x27]+$/g, "").replace(/\/$/, "");
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
 let STATE_GUILD_ID = GUILD_ID;
 let cloudSaveQueue = Promise.resolve();
