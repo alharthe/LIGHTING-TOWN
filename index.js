@@ -396,7 +396,8 @@ const commands = [
     .addSubcommand(sc => sc.setName("check-out").setDescription("تسجيل خروج وإنهاء المباشرة"))
     .addSubcommand(sc => sc.setName("wings-add").setDescription("إضافة ونقات لعسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("عدد الونقات").setRequired(true).setMinValue(1).setMaxValue(100)))
     .addSubcommand(sc => sc.setName("wings-remove").setDescription("خصم ونقات من عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("عدد الونقات").setRequired(true).setMinValue(1).setMaxValue(100)))
-    .addSubcommand(sc => sc.setName("identity-set").setDescription("تحديث رقم هوية عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("identity").setDescription("رقم الهوية").setRequired(true).setMaxLength(40))),
+    .addSubcommand(sc => sc.setName("identity-set").setDescription("تحديث رقم هوية عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("identity").setDescription("رقم الهوية").setRequired(true).setMaxLength(40)))
+    .addSubcommand(sc => sc.setName("name-set").setDescription("تحديث الاسم الرسمي للعسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم العسكري").setRequired(true).setMaxLength(80)),
   new SlashCommandBuilder().setName("sector").setDescription("إدارة القطاعات والوظائف والرتب").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
@@ -741,7 +742,7 @@ client.on("interactionCreate", async i => {
           await writeMilitaryLog("تعيين عسكري جديد", "**العسكري:** " + target + "\n**القطاع:** " + name + "\n**الرتبة:** " + rank + "\n**بواسطة:** " + i.user);
           return i.reply({ content: "تم تسجيل " + target + " ضمن قطاع **" + name + "** برتبة **" + rank + "**." + (roleNotice ? "\nتنبيه: " + roleNotice : ""), ephemeral: true });
         }
-        if (["promote","demote","unit","remove","wings-add","wings-remove","identity-set"].includes(action)) {
+        if (["promote","demote","unit","remove","wings-add","wings-remove","identity-set","name-set"].includes(action)) {
           const target = i.options.getUser("member", true), record = military.members[target.id];
           if (!record || record.guildId && record.guildId !== i.guild.id || record.status === "مفصول") return i.reply({ content: "لا يوجد سجل عسكري نشط لهذا العضو.", ephemeral: true });
           if (!canManage(record.sector)) return i.reply({ content: deny, ephemeral: true });
@@ -764,6 +765,11 @@ client.on("interactionCreate", async i => {
             record.identityNumber = clean(i.options.getString("identity", true));
             saveDatabase();
             return i.reply({ content: "تم تحديث رقم هوية " + target + " إلى **" + record.identityNumber + "**.", ephemeral: true });
+          }
+          if (action === "name-set") {
+            record.name = clean(i.options.getString("name", true));
+            saveDatabase();
+            return i.reply({ content: "تم تحديث الاسم الرسمي للعسكري إلى **" + record.name + "**.", ephemeral: true });
           }
           if (action === "wings-add" || action === "wings-remove") {
             const amount = i.options.getInteger("amount", true);
