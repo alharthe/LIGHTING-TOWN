@@ -312,12 +312,6 @@ const commands = [
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
-  new SlashCommandBuilder().setName("money").setDescription("LIGHTING TOWN BANK — الحسابات والتحويلات")
-    .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
-    .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
-    .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
-    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
-    .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
       { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
@@ -506,7 +500,7 @@ client.on("interactionCreate", async i => {
           return i.reply({ embeds: [makeEmbed("نتيجة جهاز التبصيم", "**رقم الهوية:** " + x.id + "\n**صاحب الهوية:** <@" + x.user_id + ">\n**الاسم:** " + x.name + "\n**العمر:** " + x.age + "\n**المدينة:** " + x.city + "\n**الجنس:** " + x.gender + "\n**الحالة:** " + x.status)], ephemeral: true });
         }
       }
-      if (["bank", "money"].includes(i.commandName)) {
+      if (i.commandName === "bank") {
         const action = i.options.getSubcommand();
         if (action === "manager-role") {
           if (!isAdmin(i)) return i.reply({ content: "تحديد رتبة إدارة البنك للإدارة العليا فقط.", ephemeral: true });
