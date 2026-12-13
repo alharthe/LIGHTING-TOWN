@@ -382,7 +382,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("sector-add").setDescription("إضافة قطاع عسكري").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("rank-add").setDescription("إضافة رتبة لقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
     .addSubcommand(sc => sc.setName("manager-set").setDescription("تعيين مسؤول قطاع عسكري").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("member").setDescription("المسؤول").setRequired(true)))
-    .addSubcommand(sc => sc.setName("hire").setDescription("توظيف عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("الرتبة").setRequired(true)).addStringOption(o => o.setName("unit").setDescription("اليونت")))
+    .addSubcommand(sc => sc.setName("hire").setDescription("توظيف عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("الرتبة").setRequired(true)).addStringOption(o => o.setName("unit").setDescription("اليونت")).addStringOption(o => o.setName("identity").setDescription("رقم الهوية العسكرية")))
     .addSubcommand(sc => sc.setName("promote").setDescription("ترقية عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("الرتبة الجديدة").setRequired(true)))
     .addSubcommand(sc => sc.setName("demote").setDescription("تنزيل رتبة عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("الرتبة الجديدة").setRequired(true)))
     .addSubcommand(sc => sc.setName("unit").setDescription("تعديل يونت عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("unit").setDescription("اليونت الجديد").setRequired(true)))
@@ -390,7 +390,13 @@ const commands = [
     .addSubcommand(sc => sc.setName("list").setDescription("عرض أفراد قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("role-create").setDescription("إنشاء رتبة Discord من رتب القطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
     .addSubcommand(sc => sc.setName("role-assign").setDescription("منح رتبة قطاع لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
-    .addSubcommand(sc => sc.setName("role-remove").setDescription("إزالة رتبة قطاع من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true))),
+    .addSubcommand(sc => sc.setName("role-remove").setDescription("إزالة رتبة قطاع من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("rank").setDescription("اسم الرتبة").setRequired(true)))
+    .addSubcommand(sc => sc.setName("profile").setDescription("عرض الملف العسكري").addUserOption(o => o.setName("member").setDescription("العسكري")))
+    .addSubcommand(sc => sc.setName("check-in").setDescription("تسجيل دخول للمباشرة العسكرية"))
+    .addSubcommand(sc => sc.setName("check-out").setDescription("تسجيل خروج وإنهاء المباشرة"))
+    .addSubcommand(sc => sc.setName("wings-add").setDescription("إضافة ونقات لعسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("عدد الونقات").setRequired(true).setMinValue(1).setMaxValue(100)))
+    .addSubcommand(sc => sc.setName("wings-remove").setDescription("خصم ونقات من عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("عدد الونقات").setRequired(true).setMinValue(1).setMaxValue(100)))
+    .addSubcommand(sc => sc.setName("identity-set").setDescription("تحديث رقم هوية عسكري").addUserOption(o => o.setName("member").setDescription("العسكري").setRequired(true)).addStringOption(o => o.setName("identity").setDescription("رقم الهوية").setRequired(true).setMaxLength(40))),
   new SlashCommandBuilder().setName("sector").setDescription("إدارة القطاعات والوظائف والرتب").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة قطاع").addStringOption(o => o.setName("name").setDescription("اسم القطاع").setRequired(true)))
     .addSubcommand(sc => sc.setName("job").setDescription("إضافة وظيفة إلى قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("name").setDescription("اسم الوظيفة").setRequired(true)))
@@ -596,13 +602,234 @@ client.on("interactionCreate", async i => {
         await supabaseRequest("rpc/adjust_bank_balance", "POST", { p_guild_id: i.guild.id, p_actor_id: i.user.id, p_target_id: member.id, p_amount: amount, p_action: kind });
         return i.reply({ content: (kind === "add" ? "تمت إضافة " : "تم خصم ") + amount.toLocaleString("en-US") + " إلى حساب " + member + ".", ephemeral: true });
       }
-      if (i.commandName === "military" && i.options.getSubcommand() === "login") {
-        const record = db.military?.members?.[i.user.id];
-        if (!record) return i.reply({ content: "لا يوجد لك تسجيل عسكري حاليًا.", ephemeral: true });
-        return i.reply({ embeds: [makeEmbed("╭・🎖️・السجل العسكري・╮",
-          "**العسكري:** " + i.user + "\n**القطاع:** " + record.sector +
-          "\n**الرتبة:** " + record.rank + "\n**اليونت:** " + (record.unit || "غير محدد") +
-          "\n**الحالة:** " + (record.status || "على رأس العمل"))], ephemeral: true });
+      if (i.commandName === "military") {
+        const action = i.options.getSubcommand();
+        const military = db.military ||= { sectors: {}, members: {} };
+        military.sectors ||= {}; military.members ||= {};
+        const clean = value => String(value || "").trim();
+        const sectorFor = name => military.sectors[name];
+        const canManage = name => isAdmin(i) || (sectorFor(name)?.managerIds || []).includes(i.user.id);
+        const deny = "هذه العملية لمسؤول القطاع أو إدارة السيرفر فقط.";
+        const rankRole = (guild, name) => guild.roles.cache.find(r => r.name === name) || null;
+        const syncRankRole = async (member, sectorName, rankName) => {
+          const sector = sectorFor(sectorName);
+          if (!sector) return "القطاع غير موجود.";
+          const wanted = rankRole(i.guild, rankName);
+          const sectorRoles = (sector.ranks || []).map(n => rankRole(i.guild, n)).filter(Boolean);
+          if (wanted && wanted.position >= i.guild.members.me.roles.highest.position) return "رتبة البوت يجب أن تكون أعلى من رتبة العسكري.";
+          const remove = sectorRoles.filter(r => member.roles.cache.has(r.id) && r.id !== wanted?.id);
+          if (remove.length) await member.roles.remove(remove, "LIGHTING TOWN military rank update");
+          if (wanted && !member.roles.cache.has(wanted.id)) await member.roles.add(wanted, "LIGHTING TOWN military rank update");
+          return wanted ? null : "تم تحديث السجل، لكن لم توجد رتبة Discord مطابقة للاسم؛ أنشئها عبر /military role-create.";
+        };
+        const formatHours = ms => {
+          const totalMinutes = Math.floor(Math.max(0, ms) / 60000);
+          return Math.floor(totalMinutes / 60) + " ساعة و" + (totalMinutes % 60) + " دقيقة";
+        };
+        const totalDutyMs = record => (record.duty?.totalMs || 0) +
+          (record.duty?.activeSince ? Math.max(0, Date.now() - new Date(record.duty.activeSince).getTime()) : 0);
+        const writeMilitaryLog = async (title, body) => {
+          const ch = db.config?.logsChannelId ? await i.guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
+          if (ch) await ch.send({ embeds: [makeEmbed(title, body)] }).catch(() => {});
+        };
+        if (action === "login" || action === "profile") {
+          const target = action === "login" ? i.user : (i.options.getUser("member") || i.user);
+          const record = military.members[target.id];
+          if (!record || record.guildId && record.guildId !== i.guild.id || record.status === "مفصول") {
+            return i.reply({ content: action === "login" ? "لا يوجد لك سجل عسكري نشط." : "لا يوجد سجل عسكري نشط لهذا العضو.", ephemeral: true });
+          }
+          if (target.id !== i.user.id && !isAdmin(i) && !(military.sectors[record.sector]?.managerIds || []).includes(i.user.id)) {
+            return i.reply({ content: "عرض ملفات العسكريين لمسؤول القطاع والإدارة فقط.", ephemeral: true });
+          }
+          const duty = record.duty ||= { totalMs: 0, sessions: [], activeSince: null };
+          const sessions = duty.sessions || [];
+          const recent = sessions.slice(-5).reverse().map((s,n) => (n+1) + ". " + new Date(s.checkIn).toLocaleString("ar-SA") + " ← " + new Date(s.checkOut).toLocaleString("ar-SA") + " (" + formatHours(s.durationMs) + ")").join("\n");
+          const description = "**العسكري:** " + target + "\n**الاسم:** " + (record.name || target.username) +
+            "\n**رقم الهوية:** " + (record.identityNumber || "غير مسجل") +
+            "\n**القطاع:** " + record.sector + "\n**الرتبة:** " + record.rank +
+            "\n**اليونت:** " + (record.unit || "غير محدد") +
+            "\n**الونقات:** " + Number(record.wings || 0) +
+            "\n**الحالة:** " + (duty.activeSince ? "🟢 مباشر الآن" : (record.status || "على رأس العمل")) +
+            "\n**إجمالي ساعات المباشرة:** " + formatHours(totalDutyMs(record)) +
+            "\n**عدد مرات المباشرة:** " + sessions.length +
+            "\n**آخر تسجيل دخول:** " + (duty.activeSince ? new Date(duty.activeSince).toLocaleString("ar-SA") : (duty.lastCheckIn ? new Date(duty.lastCheckIn).toLocaleString("ar-SA") : "لا يوجد")) +
+            "\n\n**آخر سجلات الدوام:**\n" + (recent || "لا توجد سجلات خروج مكتملة.");
+          return i.reply({ embeds: [makeEmbed("╭・🎖️・الملف العسكري・╮", description, 0xC9A227)], ephemeral: true });
+        }
+        if (action === "check-in" || action === "check-out") {
+          const record = military.members[i.user.id];
+          if (!record || record.guildId && record.guildId !== i.guild.id || record.status === "مفصول") {
+            return i.reply({ content: "لا يوجد لك ملف عسكري نشط. راجع مسؤول قطاعك.", ephemeral: true });
+          }
+          record.duty ||= { totalMs: 0, sessions: [], activeSince: null };
+          record.duty.sessions ||= [];
+          if (action === "check-in") {
+            if (record.duty.activeSince) return i.reply({ content: "أنت مسجل دخول بالفعل منذ " + new Date(record.duty.activeSince).toLocaleString("ar-SA") + ".", ephemeral: true });
+            record.duty.activeSince = new Date().toISOString();
+            record.duty.lastCheckIn = record.duty.activeSince;
+            record.status = "مباشر";
+            saveDatabase();
+            await writeMilitaryLog("تسجيل مباشرة عسكرية", "**العسكري:** " + i.user + "\n**القطاع:** " + record.sector + "\n**الرتبة:** " + record.rank + "\n**وقت الدخول:** " + new Date(record.duty.activeSince).toLocaleString("ar-SA"));
+            return i.reply({ embeds: [makeEmbed("🟢 تم تسجيل الدخول", "تم بدء مباشرتك العسكرية.\n**وقت الدخول:** " + new Date(record.duty.activeSince).toLocaleString("ar-SA"))], ephemeral: true });
+          }
+          if (!record.duty.activeSince) return i.reply({ content: "لا يوجد تسجيل دخول مفتوح حتى تسجل الخروج.", ephemeral: true });
+          const start = new Date(record.duty.activeSince), end = new Date(), durationMs = Math.max(0, end - start);
+          record.duty.sessions.push({ checkIn: start.toISOString(), checkOut: end.toISOString(), durationMs });
+          if (record.duty.sessions.length > 100) record.duty.sessions.splice(0, record.duty.sessions.length - 100);
+          record.duty.totalMs = (record.duty.totalMs || 0) + durationMs;
+          record.duty.lastCheckOut = end.toISOString();
+          record.duty.activeSince = null;
+          record.status = "على رأس العمل";
+          saveDatabase();
+          await writeMilitaryLog("تسجيل خروج عسكري", "**العسكري:** " + i.user + "\n**القطاع:** " + record.sector + "\n**مدة المباشرة:** " + formatHours(durationMs) + "\n**وقت الخروج:** " + end.toLocaleString("ar-SA"));
+          return i.reply({ embeds: [makeEmbed("🔴 تم تسجيل الخروج", "انتهت مباشرتك.\n**مدة هذه المباشرة:** " + formatHours(durationMs) + "\n**إجمالي ساعاتك:** " + formatHours(totalDutyMs(record)))], ephemeral: true });
+        }
+        if (action === "sector-add") {
+          if (!isAdmin(i)) return i.reply({ content: "إضافة القطاعات للإدارة العليا فقط.", ephemeral: true });
+          const name = clean(i.options.getString("name", true));
+          if (military.sectors[name]) return i.reply({ content: "القطاع موجود مسبقًا.", ephemeral: true });
+          military.sectors[name] = { ranks: [], managerIds: [], color: 0xC9A227 };
+          saveDatabase();
+          return i.reply({ content: "تم إنشاء القطاع العسكري **" + name + "**.", ephemeral: true });
+        }
+        if (action === "rank-add") {
+          const name = clean(i.options.getString("sector", true)), rank = clean(i.options.getString("rank", true));
+          const sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManage(name)) return i.reply({ content: deny, ephemeral: true });
+          sector.ranks ||= [];
+          if (sector.ranks.includes(rank)) return i.reply({ content: "الرتبة موجودة مسبقًا.", ephemeral: true });
+          sector.ranks.push(rank); saveDatabase();
+          return i.reply({ content: "تمت إضافة رتبة **" + rank + "** إلى قطاع **" + name + "**. أنشئ رتبة Discord المطابقة عبر /military role-create.", ephemeral: true });
+        }
+        if (action === "manager-set") {
+          if (!isAdmin(i)) return i.reply({ content: "تعيين مسؤولي القطاعات للإدارة العليا فقط.", ephemeral: true });
+          const name = clean(i.options.getString("sector", true)), user = i.options.getUser("member", true);
+          const sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود. أضفه أولًا باستخدام /military sector-add.", ephemeral: true });
+          sector.managerIds ||= [];
+          if (!sector.managerIds.includes(user.id)) sector.managerIds.push(user.id);
+          if (name === "CIA" && db.sectors?.CIA) {
+            db.sectors.CIA.managerIds ||= [];
+            if (!db.sectors.CIA.managerIds.includes(user.id)) db.sectors.CIA.managerIds.push(user.id);
+          }
+          await grantApplicationReviewAccess(i.guild, user.id);
+          saveDatabase();
+          await writeMilitaryLog("تعيين مسؤول قطاع", "**القطاع:** " + name + "\n**المسؤول:** " + user);
+          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن قطاع **" + name + "**.", ephemeral: true });
+        }
+        if (action === "hire") {
+          const target = i.options.getUser("member", true), name = clean(i.options.getString("sector", true)), rank = clean(i.options.getString("rank", true));
+          const sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManage(name)) return i.reply({ content: deny, ephemeral: true });
+          if (!(sector.ranks || []).includes(rank)) return i.reply({ content: "الرتبة غير مسجلة ضمن رتب القطاع. أضفها أولًا.", ephemeral: true });
+          const previous = military.members[target.id];
+          if (previous && previous.status !== "مفصول") return i.reply({ content: "لدى العضو سجل عسكري بالفعل في قطاع **" + previous.sector + "**. أزله أولًا قبل تعيينه من جديد.", ephemeral: true });
+          const identityNumber = clean(i.options.getString("identity") || "");
+          const unit = clean(i.options.getString("unit") || "");
+          const record = military.members[target.id] = {
+            guildId: i.guild.id, userId: target.id, name: target.username, identityNumber,
+            sector: name, rank, unit, wings: 0, status: "على رأس العمل",
+            hiredBy: i.user.id, hiredAt: new Date().toISOString(),
+            duty: { totalMs: 0, sessions: [], activeSince: null }
+          };
+          const guildMember = await i.guild.members.fetch(target.id).catch(() => null);
+          let roleNotice = "";
+          if (guildMember) roleNotice = await syncRankRole(guildMember, name, rank) || "";
+          saveDatabase();
+          await writeMilitaryLog("تعيين عسكري جديد", "**العسكري:** " + target + "\n**القطاع:** " + name + "\n**الرتبة:** " + rank + "\n**بواسطة:** " + i.user);
+          return i.reply({ content: "تم تسجيل " + target + " ضمن قطاع **" + name + "** برتبة **" + rank + "**." + (roleNotice ? "\nتنبيه: " + roleNotice : ""), ephemeral: true });
+        }
+        if (["promote","demote","unit","remove","wings-add","wings-remove","identity-set"].includes(action)) {
+          const target = i.options.getUser("member", true), record = military.members[target.id];
+          if (!record || record.guildId && record.guildId !== i.guild.id || record.status === "مفصول") return i.reply({ content: "لا يوجد سجل عسكري نشط لهذا العضو.", ephemeral: true });
+          if (!canManage(record.sector)) return i.reply({ content: deny, ephemeral: true });
+          if (action === "promote" || action === "demote") {
+            const rank = clean(i.options.getString("rank", true)), sector = sectorFor(record.sector);
+            if (!(sector?.ranks || []).includes(rank)) return i.reply({ content: "الرتبة المطلوبة غير موجودة في القطاع.", ephemeral: true });
+            const oldRank = record.rank; record.rank = rank;
+            const guildMember = await i.guild.members.fetch(target.id).catch(() => null);
+            let roleNotice = guildMember ? await syncRankRole(guildMember, record.sector, rank) : "تعذر العثور على العضو داخل السيرفر؛ تم تحديث السجل فقط.";
+            saveDatabase();
+            await writeMilitaryLog(action === "promote" ? "ترقية عسكري" : "تعديل رتبة عسكري", "**العسكري:** " + target + "\n**من:** " + oldRank + "\n**إلى:** " + rank + "\n**القطاع:** " + record.sector + "\n**بواسطة:** " + i.user);
+            return i.reply({ content: "تم تحديث رتبة " + target + " من **" + oldRank + "** إلى **" + rank + "**." + (roleNotice ? "\nتنبيه: " + roleNotice : ""), ephemeral: true });
+          }
+          if (action === "unit") {
+            record.unit = clean(i.options.getString("unit", true));
+            saveDatabase();
+            return i.reply({ content: "تم تحديث يونت " + target + " إلى **" + record.unit + "**.", ephemeral: true });
+          }
+          if (action === "identity-set") {
+            record.identityNumber = clean(i.options.getString("identity", true));
+            saveDatabase();
+            return i.reply({ content: "تم تحديث رقم هوية " + target + " إلى **" + record.identityNumber + "**.", ephemeral: true });
+          }
+          if (action === "wings-add" || action === "wings-remove") {
+            const amount = i.options.getInteger("amount", true);
+            const current = Number(record.wings || 0);
+            if (action === "wings-remove" && current < amount) return i.reply({ content: "عدد الونقات المسجل أقل من العدد المطلوب خصمه.", ephemeral: true });
+            record.wings = action === "wings-add" ? current + amount : current - amount;
+            saveDatabase();
+            await writeMilitaryLog("تحديث ونقات عسكري", "**العسكري:** " + target + "\n**العدد الحالي:** " + record.wings + "\n**بواسطة:** " + i.user);
+            return i.reply({ content: "تم تحديث الونقات. العدد الحالي: **" + record.wings + "**.", ephemeral: true });
+          }
+          if (action === "remove") {
+            const guildMember = await i.guild.members.fetch(target.id).catch(() => null);
+            if (guildMember) {
+              const roles = (sectorFor(record.sector)?.ranks || []).map(n => rankRole(i.guild,n)).filter(r => r && guildMember.roles.cache.has(r.id));
+              if (roles.some(r => r.position >= i.guild.members.me.roles.highest.position)) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتب العسكري لإزالتها.", ephemeral: true });
+              if (roles.length) await guildMember.roles.remove(roles, "LIGHTING TOWN military removal");
+            }
+            record.status = "مفصول"; record.removedBy = i.user.id; record.removedAt = new Date().toISOString();
+            if (record.duty?.activeSince) {
+              const start = new Date(record.duty.activeSince), end = new Date();
+              const durationMs = Math.max(0, end - start);
+              record.duty.sessions ||= [];
+              record.duty.sessions.push({ checkIn: start.toISOString(), checkOut: end.toISOString(), durationMs, closedByRemoval: true });
+              record.duty.totalMs = (record.duty.totalMs || 0) + durationMs;
+              record.duty.activeSince = null;
+            }
+            saveDatabase();
+            await writeMilitaryLog("إنهاء خدمة عسكري", "**العسكري:** " + target + "\n**القطاع:** " + record.sector + "\n**بواسطة:** " + i.user);
+            return i.reply({ content: "تم إنهاء خدمة " + target + " وإزالة رتب القطاع المسجلة.", ephemeral: true });
+          }
+        }
+        if (action === "list") {
+          const name = clean(i.options.getString("sector", true)), sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManage(name)) return i.reply({ content: "عرض كشف أفراد القطاع لمسؤول القطاع والإدارة فقط.", ephemeral: true });
+          const rows = Object.values(military.members).filter(x => x.guildId === i.guild.id && x.sector === name && x.status !== "مفصول");
+          const body = rows.length ? rows.slice(0,40).map((x,n) => (n+1) + ". <@" + x.userId + "> — " + x.rank + " — " + (x.unit || "دون يونت") + " — " + (x.duty?.activeSince ? "🟢 مباشر" : "⚪ خارج المباشرة")).join("\n") : "لا يوجد أفراد مسجلون في هذا القطاع.";
+          return i.reply({ embeds: [makeEmbed("كشف أفراد قطاع " + name, body + (rows.length > 40 ? "\n... وبقية الأفراد: " + (rows.length-40) : ""))], ephemeral: true });
+        }
+        if (action === "role-create") {
+          const name = clean(i.options.getString("sector", true)), rank = clean(i.options.getString("rank", true)), sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManage(name)) return i.reply({ content: deny, ephemeral: true });
+          if (!(sector.ranks || []).includes(rank)) return i.reply({ content: "أضف الرتبة إلى القطاع أولًا باستخدام /military rank-add.", ephemeral: true });
+          const color = Number(sector.color || (name === "CIA" ? 0x111111 : name === "POLICE" ? 0x3498DB : 0xC9A227));
+          const role = await getRole(i.guild, rank, color);
+          if (role.editable && role.color !== color) await role.setColor(color).catch(() => {});
+          return i.reply({ content: "تم تجهيز رتبة Discord **" + role.name + "** للقطاع **" + name + "**.", ephemeral: true });
+        }
+        if (action === "role-assign" || action === "role-remove") {
+          const target = i.options.getUser("member", true), name = clean(i.options.getString("sector", true)), rank = clean(i.options.getString("rank", true));
+          const sector = sectorFor(name);
+          if (!sector) return i.reply({ content: "القطاع غير موجود.", ephemeral: true });
+          if (!canManage(name)) return i.reply({ content: deny, ephemeral: true });
+          if (!(sector.ranks || []).includes(rank)) return i.reply({ content: "الرتبة غير موجودة في هذا القطاع.", ephemeral: true });
+          const guildMember = await i.guild.members.fetch(target.id).catch(() => null);
+          if (!guildMember) return i.reply({ content: "تعذر العثور على العضو.", ephemeral: true });
+          const role = rankRole(i.guild, rank);
+          if (!role) return i.reply({ content: "أنشئ رتبة Discord أولًا باستخدام /military role-create.", ephemeral: true });
+          if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة القطاع.", ephemeral: true });
+          if (action === "role-assign") await syncRankRole(guildMember, name, rank);
+          else await guildMember.roles.remove(role, "LIGHTING TOWN military rank removal");
+          saveDatabase();
+          return i.reply({ content: action === "role-assign" ? "تم منح رتبة **" + rank + "** إلى " + target + "." : "تمت إزالة رتبة **" + rank + "** من " + target + ".", ephemeral: true });
+        }
+        return i.reply({ content: "هذا الأمر العسكري غير معروف.", ephemeral: true });
       }
       if (["town", "trips", "hospital", "police"].includes(i.commandName)) {
         const rawAction = i.options.getSubcommand();
