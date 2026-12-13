@@ -310,13 +310,13 @@ const commands = [
     .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
-    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
+    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
   new SlashCommandBuilder().setName("money").setDescription("LIGHTING TOWN BANK — الحسابات والتحويلات")
     .addSubcommand(sc => sc.setName("balance").setDescription("عرض رصيدك ورقم حسابك"))
     .addSubcommand(sc => sc.setName("transfer").setDescription("تحويل مبلغ إلى حساب").addStringOption(o => o.setName("account").setDescription("رقم الحساب العام أو منشن العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
-    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1))),
+    .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
