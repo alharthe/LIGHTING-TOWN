@@ -94,6 +94,13 @@ function seedMilitaryDefaults(data) {
     if (!sector.ranks.length) sector.ranks = [...ranks];
     sector.color ||= color;
   }
+  data.sectors ||= {};
+  const ciaJobs = data.sectors.CIA ||= { jobs: {}, managerIds: [] };
+  ciaJobs.jobs ||= {}; ciaJobs.managerIds ||= [];
+  const ciaJobName = "وكالة الاستخبارات المركزية";
+  const ciaJob = ciaJobs.jobs[ciaJobName] ||= { ranks: [...ciaRanks], managerIds: [] };
+  ciaJob.ranks ||= [...ciaRanks]; ciaJob.managerIds ||= [];
+  if (!ciaJob.ranks.length) ciaJob.ranks = [...ciaRanks];
 }
 let db = loadDatabase();
 function saveDatabase() {
@@ -217,12 +224,34 @@ async function setupServer(guild) {
   const review = await getTextChannel(guild, "طلبات-التفعيل", ac, priv);
   const logs = await getTextChannel(guild, "سجل-الإدارة", ac, priv);
   const laws = await getTextChannel(guild, "القوانين", pc, pub);
-  db.config = { memberRoleId: member.id, staffRoleId: staff.id, adminRoleId: admin.id,
+  const applications = await getTextChannel(guild, "طلبات-القطاعات", ac, priv);
+  const ciaRanks = db.military?.sectors?.CIA?.ranks || [];
+  let recruitRole = null;
+  for (const rank of ciaRanks) {
+    const role = await getRole(guild, rank, 0x111111);
+    if (role.editable && role.hexColor !== "#111111") await role.setColor(0x111111);
+    if (rank === ciaRanks[0]) recruitRole = role;
+  }
+  db.sectors ||= {};
+  db.sectors.CIA ||= { jobs: {}, managerIds: [] };
+  db.sectors.CIA.jobs ||= {};
+  db.sectors.CIA.managerIds ||= [];
+  const ciaJob = db.sectors.CIA.jobs["وكالة الاستخبارات المركزية"] ||= { ranks: [...ciaRanks], managerIds: [] };
+  ciaJob.ranks ||= [...ciaRanks]; ciaJob.managerIds ||= [];
+  if (recruitRole && !ciaJob.roleId) ciaJob.roleId = recruitRole.id;
+  db.config = { ...db.config, memberRoleId: member.id, staffRoleId: staff.id, adminRoleId: admin.id,
     complaintCategoryId: cc.id, ticketCategoryId: tc.id, activationChannelId: activation.id,
     complaintsChannelId: complaints.id, supportChannelId: support.id, reviewChannelId: review.id,
-    logsChannelId: logs.id, lawsChannelId: laws.id };
+    applicationsChannelId: applications.id, logsChannelId: logs.id, lawsChannelId: laws.id };
   saveDatabase();
   return "تم إعداد أقسام وقنوات LIGHTING TOWN.";
+}
+async function grantApplicationReviewAccess(guild, userId) {
+  const channel = db.config?.applicationsChannelId
+    ? await guild.channels.fetch(db.config.applicationsChannelId).catch(() => null) : null;
+  if (channel) await channel.permissionOverwrites.edit(userId, {
+    ViewChannel: true, SendMessages: false, ReadMessageHistory: true
+  });
 }
 async function sendPanels(guild) {
   const a = await guild.channels.fetch(db.config.activationChannelId).catch(() => null);
@@ -352,6 +381,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("manager-set").setDescription("تعيين مسؤول قطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("job-manager-set").setDescription("تعيين مسؤول وظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("sector-list").setDescription("عرض القطاعات والوظائف والرتب"))
+     .addSubcommand(sc => sc.setName("role-set").setDescription("تحديد رتبة Discord التي تمنح عند قبول طلب الوظيفة").addStringOption(o => o.setName("sector").setDescription("القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true)).addRoleOption(o => o.setName("role").setDescription("الرتبة بعد القبول").setRequired(true)))
     .addSubcommand(sc => sc.setName("apply").setDescription("تقديم طلب توظيف").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true).setMaxLength(40)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("note").setDescription("نبذة عن طلبك").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("applications").setDescription("عرض طلبات التوظيف التي يمكنك مراجعتها"))
     .addSubcommand(sc => sc.setName("review").setDescription("قبول أو رفض طلب توظيف").addStringOption(o => o.setName("id").setDescription("رقم الطلب").setRequired(true)).addStringOption(o => o.setName("decision").setDescription("القرار").setRequired(true).addChoices({name:"قبول",value:"approved"},{name:"رفض",value:"rejected"}))),
@@ -825,15 +855,35 @@ client.on("interactionCreate", async i => {
           const pending = Object.values(db.applications).find(x => x.guildId === i.guild.id && x.userId === i.user.id && x.sector === sectorName && x.job === jobName && x.status === "pending");
           if (pending) return i.reply({ content: "لديك طلب قيد المراجعة لهذه الوظيفة بالفعل: " + pending.id, ephemeral: true });
           const id = "APP-" + Date.now().toString(36).toUpperCase();
-          db.applications[id] = { id, guildId: i.guild.id, userId: i.user.id, sector: sectorName, job: jobName, note: i.options.getString("note") || "لم يضف ملاحظة", status: "pending", createdAt: new Date().toISOString() };
+          const application = db.applications[id] = { id, guildId: i.guild.id, userId: i.user.id, sector: sectorName, job: jobName, note: i.options.getString("note") || "لم يضف ملاحظة", status: "pending", createdAt: new Date().toISOString() };
           saveDatabase();
-          return i.reply({ content: "تم إرسال طلبك إلى مسؤولي القطاع. رقم الطلب: **" + id + "**", ephemeral: true });
+          const reviewChannel = db.config?.applicationsChannelId ? await i.guild.channels.fetch(db.config.applicationsChannelId).catch(() => null) : null;
+          if (reviewChannel) {
+            const row = new ActionRowBuilder().addComponents(
+              button("jobapp_accept_" + id, "قبول الطلب", ButtonStyle.Success, "✅"),
+              button("jobapp_reject_" + id, "رفض الطلب", ButtonStyle.Danger, "✖️")
+            );
+            const posted = await reviewChannel.send({
+              embeds: [makeEmbed("طلب توظيف جديد | " + id,
+                "**المتقدم:** " + i.user + "\n**القطاع:** " + sectorName + "\n**الوظيفة:** " + jobName + "\n**النبذة:**\n" + application.note)],
+              components: [row]
+            });
+            application.reviewChannelId = reviewChannel.id;
+            application.reviewMessageId = posted.id;
+            saveDatabase();
+          }
+          return i.reply({ content: "تم استلام طلبك وحفظه. رقم الطلب: **" + id + "**" + (reviewChannel ? " وتم إرساله إلى لوحة مراجعة مسؤولي القطاع." : " وسيظهر في /jobs applications بعد إعداد /setup."), ephemeral: true });
         }
         if (action === "list") {
           const rows = Object.values(db.applications).filter(x => x.guildId === i.guild.id && x.status === "pending" &&
             (isAdmin(i) || (db.sectors[x.sector]?.managerIds || []).includes(i.user.id) || (db.sectors[x.sector]?.jobs?.[x.job]?.managerIds || []).includes(i.user.id)));
-          const body = rows.length ? rows.slice(0, 15).map(x => "**" + x.id + "** — <@" + x.userId + "> — " + x.sector + " / " + x.job + "\n" + x.note).join("\n\n") : "لا توجد طلبات معلقة ضمن صلاحياتك.";
-          return i.reply({ embeds: [makeEmbed("طلبات التوظيف المعلقة", body)], ephemeral: true });
+          const chunks = [];
+          for (let n = 0; n < rows.length; n += 20) {
+            const body = rows.slice(n, n + 20).map(x => "**" + x.id + "** — <@" + x.userId + "> — " + x.sector + " / " + x.job + " — " + (x.createdAt || "").slice(0, 10)).join("\n");
+            chunks.push(makeEmbed("طلبات التوظيف المعلقة (" + (n + 1) + "–" + Math.min(n + 20, rows.length) + " من " + rows.length + ")", body));
+          }
+          if (!chunks.length) chunks.push(makeEmbed("طلبات التوظيف المعلقة", "لا توجد طلبات معلقة ضمن صلاحياتك."));
+          return i.reply({ embeds: chunks.slice(0, 10), ephemeral: true });
         }
         const id = i.options.getString("id", true).trim(), application = db.applications[id];
         if (!application || application.guildId !== i.guild.id) return i.reply({ content: "رقم الطلب غير موجود.", ephemeral: true });
@@ -906,6 +956,14 @@ client.on("interactionCreate", async i => {
           if (action === "role-create") {
             if (!role) role = await i.guild.roles.create({ name: rankName, color: targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB), reason: "LIGHTING TOWN sector rank" });
             else if (role.editable) await role.setColor(targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB));
+            if (targetSectorName === "CIA" && rankName === targetSector.ranks[0]) {
+              db.sectors ||= {};
+              db.sectors.CIA ||= { jobs: {}, managerIds: [] };
+              db.sectors.CIA.jobs ||= {};
+              db.sectors.CIA.jobs["وكالة الاستخبارات المركزية"] ||= { ranks: [...targetSector.ranks], managerIds: [] };
+              db.sectors.CIA.jobs["وكالة الاستخبارات المركزية"].roleId = role.id;
+              saveDatabase();
+            }
             return i.reply({ content: "تم تجهيز رتبة **" + role.name + "** بلون القطاع.", ephemeral: true });
           }
           const member = await i.guild.members.fetch(i.options.getUser("member", true).id);
@@ -930,8 +988,15 @@ client.on("interactionCreate", async i => {
           if (!isAdmin(i)) return i.reply({ content: "تعيين مسؤولي القطاعات للإدارة العليا فقط.", ephemeral: true });
           const user = i.options.getUser("member", true);
           if (!sector.managerIds.includes(user.id)) sector.managerIds.push(user.id);
+          if (sectorName === "CIA") {
+            db.sectors ||= {};
+            db.sectors.CIA ||= { jobs: {}, managerIds: [] };
+            db.sectors.CIA.managerIds ||= [];
+            if (!db.sectors.CIA.managerIds.includes(user.id)) db.sectors.CIA.managerIds.push(user.id);
+          }
+          await grantApplicationReviewAccess(i.guild, user.id);
           saveDatabase();
-          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن قطاع **" + sectorName + "**.", ephemeral: true });
+          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن قطاع **" + sectorName + "** وربط صلاحياته بمراجعة الطلبات.", ephemeral: true });
         }
         if (action === "list") {
           if (!canManageSector(sectorName)) return i.reply({ content: "لا تملك صلاحية عرض سجلات هذا القطاع.", ephemeral: true });
@@ -1044,16 +1109,33 @@ client.on("interactionCreate", async i => {
           const user = i.options.getUser("user", true);
           sector.managerIds ||= [];
           if (!sector.managerIds.includes(user.id)) sector.managerIds.push(user.id);
+          if (sectorName === "CIA") {
+            const militaryCIA = db.military?.sectors?.CIA;
+            if (militaryCIA) {
+              militaryCIA.managerIds ||= [];
+              if (!militaryCIA.managerIds.includes(user.id)) militaryCIA.managerIds.push(user.id);
+            }
+          }
+          await grantApplicationReviewAccess(i.guild, user.id);
           saveDatabase();
-          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن قطاع **" + sectorName + "**.", ephemeral: true });
+          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن قطاع **" + sectorName + "** ومنحه صلاحية مراجعة طلبات القطاع.", ephemeral: true });
+        }
+        if (action === "role-set") {
+          if (!isAdmin(i)) return i.reply({ content: "تحديد رتبة القبول للإدارة فقط.", ephemeral: true });
+          const jobName = i.options.getString("job", true), role = i.options.getRole("role", true);
+          if (!sector.jobs[jobName]) return i.reply({ content: "الوظيفة غير موجودة داخل القطاع المحدد.", ephemeral: true });
+          sector.jobs[jobName].roleId = role.id;
+          saveDatabase();
+          return i.reply({ content: "تم ربط وظيفة **" + jobName + "** بالرتبة **" + role.name + "**؛ ستُمنح تلقائيًا عند قبول الطلب.", ephemeral: true });
         }
         if (action === "job-manager") {
           const jobName = i.options.getString("job", true), user = i.options.getUser("user", true);
           if (!sector.jobs[jobName]) return i.reply({ content: "الوظيفة غير موجودة داخل القطاع المحدد.", ephemeral: true });
           sector.jobs[jobName].managerIds ||= [];
           if (!sector.jobs[jobName].managerIds.includes(user.id)) sector.jobs[jobName].managerIds.push(user.id);
+          await grantApplicationReviewAccess(i.guild, user.id);
           saveDatabase();
-          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن وظيفة **" + jobName + "** في قطاع **" + sectorName + "**.", ephemeral: true });
+          return i.reply({ content: "تم تعيين " + user + " مسؤولًا عن وظيفة **" + jobName + "** في قطاع **" + sectorName + "** ومنحه صلاحية مراجعة طلباتها.", ephemeral: true });
         }
       }
     }
@@ -1071,6 +1153,36 @@ client.on("interactionCreate", async i => {
       if (id === "activation_open") return i.showModal(makeModal("activation_modal", "طلب التفعيل", [["character", "اسم الشخصية"], ["age", "العمر"]]));
       if (id === "complaint_open") return i.showModal(makeModal("complaint_modal", "تقديم شكوى", [["subject", "موضوع الشكوى"], ["details", "تفاصيل الشكوى", TextInputStyle.Paragraph, 1500]]));
       if (id === "ticket_open") return i.showModal(makeModal("ticket_modal", "استبيان التذكرة", [["subject", "نوع المشكلة"], ["details", "اشرح المشكلة", TextInputStyle.Paragraph, 1500]]));
+      if (id.startsWith("jobapp_accept_") || id.startsWith("jobapp_reject_")) {
+        const accepted = id.startsWith("jobapp_accept_");
+        const applicationId = id.slice(accepted ? "jobapp_accept_".length : "jobapp_reject_".length);
+        const application = db.applications?.[applicationId];
+        if (!application || application.guildId !== i.guild.id) return i.reply({ content: "طلب التوظيف غير موجود.", ephemeral: true });
+        if (application.status !== "pending") return i.reply({ content: "تمت معالجة هذا الطلب مسبقًا.", ephemeral: true });
+        const sector = db.sectors?.[application.sector];
+        const job = sector?.jobs?.[application.job];
+        const allowed = isAdmin(i) || (sector?.managerIds || []).includes(i.user.id) || (job?.managerIds || []).includes(i.user.id);
+        if (!allowed) return i.reply({ content: "هذه المراجعة لمسؤولي القطاع أو الوظيفة فقط.", ephemeral: true });
+        const applicant = await i.guild.members.fetch(application.userId).catch(() => null);
+        if (accepted && job?.roleId) {
+          const role = await i.guild.roles.fetch(job.roleId).catch(() => null);
+          if (!applicant || !role) return i.reply({ content: "تعذر منح رتبة الوظيفة؛ تأكد من وجود العضو والرتبة المرتبطة.", ephemeral: true });
+          if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة الوظيفة.", ephemeral: true });
+          await applicant.roles.add(role, "LIGHTING TOWN job application approved");
+        }
+        application.status = accepted ? "approved" : "rejected";
+        application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString();
+        saveDatabase();
+        await i.update({
+          embeds: [makeEmbed(accepted ? "تم قبول طلب التوظيف" : "تم رفض طلب التوظيف",
+            "**رقم الطلب:** " + application.id + "\n**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**المراجع:** " + i.user)],
+          components: []
+        });
+        if (applicant) await applicant.send(accepted
+          ? "تم قبول طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + "."
+          : "نعتذر، تم رفض طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + ".").catch(() => {});
+        return;
+      }
       if (id.startsWith("case_claim_")) {
         const parts = id.split("_"), type = parts[2], channelId = parts.slice(3).join("_");
         const store = type === "ticket" ? db.tickets : db.complaints, record = store[channelId];
