@@ -385,6 +385,7 @@ function bankControlPanel() {
         button("lt_bank_statement", "كشف الحساب", ButtonStyle.Primary, "📄"),
         button("lt_bank_transfer", "تحويل أموال", ButtonStyle.Secondary, "🔁")
       ),
+      new ActionRowBuilder().addComponents(button("lt_bank_add", "إضافة رصيد", ButtonStyle.Success, "➕"),button("lt_bank_deduct", "خصم / سحب", ButtonStyle.Danger, "➖")),
       new ActionRowBuilder().addComponents(button("lt_home", "العودة للرئيسية", ButtonStyle.Secondary, "↩️"))
     ]
   };
@@ -1640,6 +1641,12 @@ client.on("interactionCreate", async i => {
         return i.reply({ embeds:[makeEmbed("كشف حسابك", "**رقم الحساب:** "+account.account_id+"\\n**الرصيد الحالي:** "+Number(account.balance).toLocaleString("en-US")+"\\n**آخر تحديث:** "+(account.updated_at ? new Date(account.updated_at).toLocaleString("ar-SA") : "لا يوجد"))], ephemeral:true });
       }
       if (id === "lt_bank_transfer") return i.showModal(makeModal("lt_bank_transfer_modal", "تحويل أموال", [["account","رقم الحساب أو منشن العضو"],["amount","المبلغ"]]));
+      if (id === "lt_bank_add" || id === "lt_bank_deduct") {
+        const manager=db.config.bankManagerRoleId&&i.member?.roles?.cache?.has(db.config.bankManagerRoleId);
+        if(!isAdmin(i)&&!manager) return i.reply({content:"إضافة وخصم الأموال للإدارة أو رتبة إدارة البنك المحددة فقط.",ephemeral:true});
+        const add=id==="lt_bank_add";
+        return i.showModal(makeModal(add?"lt_bank_add_modal":"lt_bank_deduct_modal",add?"إضافة رصيد إلى حساب":"خصم رصيد من حساب",[["member","منشن العضو أو Discord ID"],["amount","المبلغ"],["reason","السبب"]]));
+      }
       if (id.startsWith("laws_") && !isAdmin(i)) return i.reply({ content: "هذه اللوحة مخصصة للإدارة.", ephemeral: true });
       if (id === "laws_add") return i.showModal(makeModal("law_add_modal", "إضافة قانون", [
         ["section", "رقم القسم من 1 إلى 9"], ["law", "نص القانون", TextInputStyle.Paragraph, 1500]
@@ -1868,6 +1875,17 @@ client.on("interactionCreate", async i => {
         }
         saveDatabase(); const verb=i.customId==="lt_cia_hire_modal"?"تعيين":i.customId==="lt_cia_promote_modal"?"ترقية":"فصل";
         return i.reply({embeds:[makeEmbed("عملية شؤون أفراد CIA","**العملية:** "+verb+"\\n**العضو:** "+target+"\\n**الرتبة:** "+(records[uid].rank||"—")+"\\n**بواسطة:** "+i.user,0xC9A227)],ephemeral:true});
+      }
+      if (i.customId === "lt_bank_add_modal" || i.customId === "lt_bank_deduct_modal") {
+        const manager=db.config.bankManagerRoleId&&i.member?.roles?.cache?.has(db.config.bankManagerRoleId);
+        if(!isAdmin(i)&&!manager) return i.reply({content:"ليست لديك صلاحية إدارة أرصدة البنك.",ephemeral:true});
+        const raw=i.fields.getTextInputValue("member").trim(),targetId=raw.match(/\d{15,22}/)?.[0],amount=Number(i.fields.getTextInputValue("amount").trim()),reason=i.fields.getTextInputValue("reason").trim();
+        if(!targetId||!Number.isSafeInteger(amount)||amount<1) return i.reply({content:"تحقق من العضو والمبلغ المدخل.",ephemeral:true});
+        const target=await i.guild.members.fetch(targetId).catch(()=>null);
+        if(!target) return i.reply({content:"لم يتم العثور على العضو في السيرفر.",ephemeral:true});
+        const kind=i.customId==="lt_bank_add_modal"?"add":"deduct";
+        await supabaseRequest("rpc/adjust_bank_balance","POST",{p_guild_id:i.guild.id,p_actor_id:i.user.id,p_target_id:targetId,p_amount:amount,p_action:kind});
+        return i.reply({embeds:[makeEmbed(kind==="add"?"تم إيداع الرصيد":"تم خصم الرصيد","**العضو:** "+target+"\n**المبلغ:** "+amount.toLocaleString("en-US")+"\n**السبب:** "+reason,0xC9A227)],ephemeral:true});
       }
       if (i.customId === "lt_bank_transfer_modal") {
         await i.deferReply({ ephemeral: true });
