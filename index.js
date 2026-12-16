@@ -389,17 +389,21 @@ function ciaControlPanel() {
   };
 }
 function ciaSectionPanel(section) {
-  const descriptions = {
-    people: "إدارة ملفات الأفراد والتفعيل والترقية والفصل وكشف بيانات الموظفين. استخدم أوامر العسكرية الحالية لتنفيذ العمليات.",
-    ranks: "إدارة رتب قطاع CIA وترتيبها. الأوامر الحالية لإضافة الرتب وإدارة الأفراد ما زالت متاحة.",
-    jobs: "متابعة التوظيف والطلبات ومراجعتها وفق صلاحيات مسؤولي القطاع.",
-    budget: "واجهة الميزانية مضافة كقسم تنقل؛ ربط حسابات ميزانية CIA يحتاج إعداد حساب القطاع وقواعد الصرف.",
-    vehicles: "واجهة مركبات القطاع مضافة كقسم تنقل؛ تسجيل المركبات وربطها بسجل العهد مرحلة تالية.",
-    laws: "إدارة قوانين القطاع من نظام القوانين الحالي."
-  };
   const names = {people:"شؤون الموظفين",ranks:"الرتب",jobs:"التوظيف",budget:"ميزانية القطاع",vehicles:"مركبات القطاع",laws:"قوانين القطاع"};
-  return { embeds:[makeEmbed("C.I.A | "+names[section], descriptions[section] || "القسم", 0x111111)],
-    components:[new ActionRowBuilder().addComponents(button("lt_cia", "رجوع إلى C.I.A", ButtonStyle.Secondary, "↩️"), button("lt_home", "الرئيسية", ButtonStyle.Secondary, "🏠"))] };
+  const rows=[];
+  if(section==="people"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_staff_list","كشف الموظفين",ButtonStyle.Primary,"👥"),button("lt_cia_staff_profile","ملفي العسكري",ButtonStyle.Secondary,"🪪")));
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_staff_hire","تعيين موظف",ButtonStyle.Success,"➕"),button("lt_cia_staff_promote","ترقية موظف",ButtonStyle.Secondary,"🎖️"),button("lt_cia_staff_remove","فصل موظف",ButtonStyle.Danger,"➖")));
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_duty_in","تسجيل مباشرة",ButtonStyle.Success,"🟢"),button("lt_cia_duty_out","تسجيل خروج",ButtonStyle.Secondary,"🔴")));
+  } else if(section==="ranks"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_rank_list","عرض رتب CIA",ButtonStyle.Primary,"📋"),button("lt_cia_rank_add","إضافة رتبة",ButtonStyle.Success,"➕")));
+  } else if(section==="jobs"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_job_list","عرض وظائف القطاع",ButtonStyle.Primary,"📋")));
+  } else if(["budget","vehicles","laws"].includes(section)){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_feature_info","تفاصيل النظام",ButtonStyle.Secondary,"ℹ️")));
+  }
+  rows.push(new ActionRowBuilder().addComponents(button("lt_cia","رجوع إلى C.I.A",ButtonStyle.Secondary,"↩️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠")));
+  return {embeds:[makeEmbed("C.I.A | "+names[section],"اختر العملية المطلوبة. العمليات الإدارية تخضع لصلاحيات مسؤولي قطاع CIA.",0x111111)],components:rows};
 }
 
 const commands = [
@@ -1507,6 +1511,48 @@ client.on("interactionCreate", async i => {
       if (id === "lt_cia_budget") return i.update(ciaSectionPanel("budget"));
       if (id === "lt_cia_vehicles") return i.update(ciaSectionPanel("vehicles"));
       if (id === "lt_cia_laws") return i.update(ciaSectionPanel("laws"));
+      if (id === "lt_cia_feature_info") return i.reply({content:"هذا القسم ظاهر في لوحة CIA، لكن وظائفه التفصيلية لم تُربط بعد.",ephemeral:true});
+      if (id === "lt_cia_staff_list") {
+        const records=Object.values(db.military?.members||{}).filter(r=>r.guildId===i.guild.id&&r.sector==="CIA"&&r.status!=="مفصول");
+        const body=records.length?records.slice(0,25).map((r,n)=>(n+1)+". <@"+r.userId+"> — **"+(r.name||"بدون اسم")+"** — "+r.rank+" — "+(r.status||"على رأس العمل")).join("\\n"):"لا يوجد موظفون مسجلون في قطاع CIA.";
+        return i.reply({embeds:[makeEmbed("كشف موظفي C.I.A",body,0x111111)],ephemeral:true});
+      }
+      if (id === "lt_cia_staff_profile") {
+        const r=db.military?.members?.[i.user.id];
+        if(!r||r.guildId!==i.guild.id||r.sector!=="CIA"||r.status==="مفصول") return i.reply({content:"لا يوجد لك ملف عسكري نشط في قطاع CIA.",ephemeral:true});
+        return i.reply({embeds:[makeEmbed("ملفي العسكري | C.I.A","**الاسم:** "+(r.name||i.user.username)+"\\n**الرتبة:** "+r.rank+"\\n**الهوية:** "+(r.identityNumber||"غير مسجلة")+"\\n**الوحدة:** "+(r.unit||"غير محددة")+"\\n**الونقات:** "+(r.wings||0)+"\\n**الحالة:** "+(r.duty?.activeSince?"مباشر الآن":r.status||"على رأس العمل"))],ephemeral:true});
+      }
+      if (id === "lt_cia_rank_list") {
+        const ranks=db.military?.sectors?.CIA?.ranks||[];
+        return i.reply({embeds:[makeEmbed("رتب قطاع C.I.A",ranks.length?ranks.map((r,n)=>(n+1)+". **"+r+"**").join("\\n"):"لا توجد رتب مسجلة لقطاع CIA.")],ephemeral:true});
+      }
+      if (id === "lt_cia_job_list") {
+        const jobs=db.sectors?.CIA?.jobs||{};
+        const body=Object.entries(jobs).map(([name,j])=>"**"+name+"** — "+((j.ranks||[]).length)+" رتبة").join("\\n");
+        return i.reply({embeds:[makeEmbed("وظائف قطاع C.I.A",body||"لا توجد وظائف مسجلة حاليًا.")],ephemeral:true});
+      }
+      if (id === "lt_cia_rank_add") {
+        if(!isAdmin(i)&&!(db.military?.sectors?.CIA?.managerIds||[]).includes(i.user.id)) return i.reply({content:"إضافة الرتب لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_cia_rank_add_modal","إضافة رتبة CIA",[["rank","اسم الرتبة"]]));
+      }
+      if (id === "lt_cia_staff_hire") return i.showModal(makeModal("lt_cia_hire_modal","تعيين موظف CIA",[["member","منشن العضو أو ID"],["rank","اسم الرتبة المسجلة"],["identity","رقم الهوية"],["unit","القسم أو الوحدة"]]));
+      if (id === "lt_cia_staff_promote") return i.showModal(makeModal("lt_cia_promote_modal","ترقية موظف CIA",[["member","منشن العضو أو ID"],["rank","الرتبة الجديدة"]]));
+      if (id === "lt_cia_staff_remove") return i.showModal(makeModal("lt_cia_remove_modal","فصل موظف CIA",[["member","منشن العضو أو ID"]]));
+      if (id === "lt_cia_duty_in" || id === "lt_cia_duty_out") {
+        const rec=db.military?.members?.[i.user.id];
+        if(!rec||rec.guildId!==i.guild.id||rec.sector!=="CIA"||rec.status==="مفصول") return i.reply({content:"لا يوجد لك ملف CIA نشط.",ephemeral:true});
+        rec.duty ||= {totalMs:0,sessions:[],activeSince:null}; rec.duty.sessions ||= [];
+        if(id==="lt_cia_duty_in"){
+          if(rec.duty.activeSince) return i.reply({content:"أنت مسجل مباشرة بالفعل.",ephemeral:true});
+          rec.duty.activeSince=new Date().toISOString(); rec.duty.lastCheckIn=rec.duty.activeSince; rec.status="مباشر"; saveDatabase();
+          return i.reply({embeds:[makeEmbed("تم تسجيل المباشرة","بدأت مباشرتك في قطاع CIA بتاريخ "+new Date(rec.duty.activeSince).toLocaleString("ar-SA"),0x2E8B57)],ephemeral:true});
+        }
+        if(!rec.duty.activeSince) return i.reply({content:"لا يوجد تسجيل مباشرة مفتوح.",ephemeral:true});
+        const begin=new Date(rec.duty.activeSince),finish=new Date(),ms=finish-begin;
+        rec.duty.sessions.push({checkIn:begin.toISOString(),checkOut:finish.toISOString(),durationMs:ms}); rec.duty.totalMs=(rec.duty.totalMs||0)+ms; rec.duty.lastCheckOut=finish.toISOString(); rec.duty.activeSince=null; rec.status="على رأس العمل"; saveDatabase();
+        return i.reply({embeds:[makeEmbed("تم تسجيل الخروج","مدة المباشرة: "+Math.floor(ms/3600000)+" ساعة و"+Math.floor(ms%3600000/60000)+" دقيقة",0xC9A227)],ephemeral:true});
+      }
+
       if (id === "lt_bank_balance") {
         const account = await ensureBankAccount(i.guild.id, i.user.id);
         return i.reply({ embeds:[makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** "+i.user+"\\n**رقم الحساب:** "+account.account_id+"\\n**الرصيد:** "+Number(account.balance).toLocaleString("en-US"))], ephemeral:true });
@@ -1621,6 +1667,45 @@ client.on("interactionCreate", async i => {
 
     if (i.isModalSubmit()) {
 
+
+      if (i.customId === "lt_cia_rank_add_modal") {
+        const rank=i.fields.getTextInputValue("rank").trim(),sector=db.military?.sectors?.CIA;
+        if(!rank) return i.reply({content:"اسم الرتبة مطلوب.",ephemeral:true});
+        if(!sector) return i.reply({content:"قطاع CIA غير مهيأ في النظام العسكري.",ephemeral:true});
+        if(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id)) return i.reply({content:"ليست لديك صلاحية إضافة الرتب.",ephemeral:true});
+        sector.ranks ||= []; if(sector.ranks.includes(rank)) return i.reply({content:"الرتبة مسجلة مسبقًا.",ephemeral:true});
+        sector.ranks.push(rank); saveDatabase();
+        return i.reply({content:"تمت إضافة **"+rank+"** إلى قائمة رتب CIA. ربطها برتبة Discord الفعلية خطوة منفصلة.",ephemeral:true});
+      }
+      if(["lt_cia_hire_modal","lt_cia_promote_modal","lt_cia_remove_modal"].includes(i.customId)){
+        const raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\\d{15,22}/)?.[0];
+        if(!uid) return i.reply({content:"أدخل منشن عضو صحيحًا أو Discord ID.",ephemeral:true});
+        const sector=db.military?.sectors?.CIA;
+        if(!sector||(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id))) return i.reply({content:"هذه العملية لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
+        const target=await i.guild.members.fetch(uid).catch(()=>null); if(!target) return i.reply({content:"لم يتم العثور على العضو في هذا السيرفر.",ephemeral:true});
+        const records=db.military.members ||= {};
+        if(i.customId==="lt_cia_hire_modal"){
+          const rank=i.fields.getTextInputValue("rank").trim(),identity=i.fields.getTextInputValue("identity").trim(),unit=i.fields.getTextInputValue("unit").trim();
+          if(!(sector.ranks||[]).includes(rank)) return i.reply({content:"الرتبة غير مسجلة في CIA.",ephemeral:true});
+          if(records[uid]&&records[uid].status!=="مفصول") return i.reply({content:"للعضو سجل عسكري نشط بالفعل.",ephemeral:true});
+          records[uid]={guildId:i.guild.id,userId:uid,name:target.user.username,identityNumber:identity,sector:"CIA",rank,unit,wings:0,status:"على رأس العمل",hiredBy:i.user.id,hiredAt:new Date().toISOString(),duty:{totalMs:0,sessions:[],activeSince:null}};
+        }else{
+          const rec=records[uid]; if(!rec||rec.guildId!==i.guild.id||rec.sector!=="CIA"||rec.status==="مفصول") return i.reply({content:"لا يوجد ملف CIA نشط لهذا العضو.",ephemeral:true});
+          if(i.customId==="lt_cia_promote_modal"){
+            const rank=i.fields.getTextInputValue("rank").trim(); if(!(sector.ranks||[]).includes(rank)) return i.reply({content:"الرتبة الجديدة غير مسجلة في CIA.",ephemeral:true});
+            const oldRole=i.guild.roles.cache.find(r=>r.name===rec.rank),newRole=i.guild.roles.cache.find(r=>r.name===rank);
+            if(newRole&&newRole.position>=i.guild.members.me.roles.highest.position) return i.reply({content:"رتبة البوت يجب أن تكون أعلى من رتبة الترقية.",ephemeral:true});
+            if(oldRole&&target.roles.cache.has(oldRole.id)) await target.roles.remove(oldRole);
+            if(newRole) await target.roles.add(newRole); rec.rank=rank;
+          }else{
+            const role=i.guild.roles.cache.find(r=>r.name===rec.rank);
+            if(role&&target.roles.cache.has(role.id)){if(role.position>=i.guild.members.me.roles.highest.position)return i.reply({content:"رتبة البوت يجب أن تكون أعلى من رتبة العضو.",ephemeral:true});await target.roles.remove(role);}
+            rec.status="مفصول"; rec.removedBy=i.user.id; rec.removedAt=new Date().toISOString();
+          }
+        }
+        saveDatabase(); const verb=i.customId==="lt_cia_hire_modal"?"تعيين":i.customId==="lt_cia_promote_modal"?"ترقية":"فصل";
+        return i.reply({embeds:[makeEmbed("عملية شؤون أفراد CIA","**العملية:** "+verb+"\\n**العضو:** "+target+"\\n**الرتبة:** "+(records[uid].rank||"—")+"\\n**بواسطة:** "+i.user,0xC9A227)],ephemeral:true});
+      }
       if (i.customId === "lt_bank_transfer_modal") {
         await i.deferReply({ ephemeral: true });
         const accountInput = i.fields.getTextInputValue("account").trim();
