@@ -418,7 +418,8 @@ function ciaSectionPanel(section) {
   } else if(section==="ranks"){
     rows.push(new ActionRowBuilder().addComponents(button("lt_cia_rank_list","عرض رتب CIA",ButtonStyle.Primary,"📋"),button("lt_cia_rank_add","إضافة رتبة",ButtonStyle.Success,"➕")));
   } else if(section==="jobs"){
-    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_job_list","عرض وظائف القطاع",ButtonStyle.Primary,"📋")));
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_job_list","عرض وظائف القطاع",ButtonStyle.Primary,"📋"),button("lt_cia_job_add","إضافة وظيفة",ButtonStyle.Success,"➕")));
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_job_manager","تعيين مسؤول وظيفة",ButtonStyle.Secondary,"👤")));
   } else if(section==="budget"){
     rows.push(new ActionRowBuilder().addComponents(button("lt_cia_budget_view","عرض الميزانية",ButtonStyle.Primary,"📊"),button("lt_cia_budget_add","إضافة للميزانية",ButtonStyle.Success,"➕"),button("lt_cia_budget_spend","تسجيل مصروف",ButtonStyle.Danger,"➖")));
   } else if(section==="vehicles"){
@@ -1609,6 +1610,14 @@ client.on("interactionCreate", async i => {
         const body=Object.entries(jobs).map(([name,j])=>"**"+name+"** — "+((j.ranks||[]).length)+" رتبة").join("\\n");
         return i.reply({embeds:[makeEmbed("وظائف قطاع C.I.A",body||"لا توجد وظائف مسجلة حاليًا.")],ephemeral:true});
       }
+      if (id === "lt_cia_job_add") {
+        if(!canManageCIA(i)) return i.reply({content:"إضافة وظائف CIA لمسؤولي القطاع فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_cia_job_add_modal","إضافة وظيفة CIA",[["job","اسم الوظيفة"]]));
+      }
+      if (id === "lt_cia_job_manager") {
+        if(!canManageCIA(i)) return i.reply({content:"تعيين مسؤولي الوظائف لمسؤولي CIA فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_cia_job_manager_modal","تعيين مسؤول وظيفة CIA",[["job","اسم الوظيفة المسجلة"],["member","منشن المسؤول أو ID"]]));
+      }
       if (id === "lt_cia_rank_add") {
         if(!isAdmin(i)&&!(db.military?.sectors?.CIA?.managerIds||[]).includes(i.user.id)) return i.reply({content:"إضافة الرتب لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
         return i.showModal(makeModal("lt_cia_rank_add_modal","إضافة رتبة CIA",[["rank","اسم الرتبة"]]));
@@ -1830,6 +1839,26 @@ client.on("interactionCreate", async i => {
         if(!Number.isInteger(number)||number<1||number>db.ciaLaws.length) return i.reply({content:"رقم القانون غير صحيح.",ephemeral:true});
         const removed=db.ciaLaws.splice(number-1,1)[0]; saveDatabase();
         return i.reply({content:"تم حذف القانون: "+removed,ephemeral:true});
+      }
+      if (i.customId === "lt_cia_job_add_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const name=i.fields.getTextInputValue("job").trim(),sector=db.sectors?.CIA;
+        if(!name) return i.reply({content:"اسم الوظيفة مطلوب.",ephemeral:true});
+        if(!sector) return i.reply({content:"قطاع CIA غير مهيأ.",ephemeral:true});
+        sector.jobs||={};if(sector.jobs[name]) return i.reply({content:"هذه الوظيفة مسجلة مسبقًا.",ephemeral:true});
+        sector.jobs[name]={ranks:[],managerIds:[],createdBy:i.user.id,createdAt:new Date().toISOString()};
+        saveDatabase();
+        return i.reply({content:"تمت إضافة وظيفة **"+name+"** إلى قطاع C.I.A.",ephemeral:true});
+      }
+      if (i.customId === "lt_cia_job_manager_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const name=i.fields.getTextInputValue("job").trim(),raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0],job=db.sectors?.CIA?.jobs?.[name];
+        if(!job) return i.reply({content:"الوظيفة غير موجودة في القطاع.",ephemeral:true});
+        if(!uid) return i.reply({content:"أدخل منشن عضو صحيحًا أو Discord ID.",ephemeral:true});
+        const member=await i.guild.members.fetch(uid).catch(()=>null);if(!member) return i.reply({content:"لم يتم العثور على العضو.",ephemeral:true});
+        job.managerIds||=[];if(!job.managerIds.includes(uid))job.managerIds.push(uid);
+        await grantApplicationReviewAccess(i.guild,uid);saveDatabase();
+        return i.reply({content:"تم تعيين "+member+" مسؤولًا عن وظيفة **"+name+"**.",ephemeral:true});
       }
       if (i.customId === "lt_cia_rank_add_modal") {
         const rank=i.fields.getTextInputValue("rank").trim(),sector=db.military?.sectors?.CIA;
