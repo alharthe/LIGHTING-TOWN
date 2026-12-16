@@ -370,6 +370,12 @@ function mainControlPanel() {
     ]
   };
 }
+function identityControlPanel() {
+  return {embeds:[makeEmbed("🪪 نظام الهويات | LIGHTING TOWN","أنشئ هويتك، اعرض هوياتك، أو استخدم جهاز التبصيم حسب صلاحيتك.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_identity_create","إنشاء هوية",ButtonStyle.Success,"➕"),button("lt_identity_list","هوياتي",ButtonStyle.Primary,"📋"),button("lt_identity_delete","حذف هوية",ButtonStyle.Danger,"🗑️")),new ActionRowBuilder().addComponents(button("lt_identity_fingerprint","جهاز التبصيم",ButtonStyle.Secondary,"🖐️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+}
+function tripsControlPanel() {
+  return {embeds:[makeEmbed("✈️ نظام الرحلات | LIGHTING TOWN","إدارة الرحلات ومتابعة الرحلة الحالية. بدء الرحلة وتجديدها وإنهاؤها للإدارة.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_trip_current","الرحلة الحالية",ButtonStyle.Primary,"📋"),button("lt_trip_start","بدء رحلة",ButtonStyle.Success,"✈️"),button("lt_trip_hurricane","تجديد الرحلة",ButtonStyle.Secondary,"🌪️")),new ActionRowBuilder().addComponents(button("lt_trip_end","إنهاء الرحلة",ButtonStyle.Danger,"🛑"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+}
 function bankControlPanel() {
   return {
     embeds: [makeEmbed("🏦 LIGHTING TOWN BANK", "اختر خدمة البنك. ستظهر نتائج الحساب لك بشكل خاص.", 0xC9A227)],
@@ -1519,9 +1525,33 @@ client.on("interactionCreate", async i => {
       if (id === "lt_bank") return i.update(bankControlPanel());
       if (id === "lt_cia") return i.update(ciaControlPanel());
       if (id === "lt_military") return i.update({ embeds:[makeEmbed("🎖️ النظام العسكري", "إدارة القطاعات والعساكر والرتب والمباشرة. تبقى أوامر العسكرية الحالية متاحة دون حذف أو تغيير.", 0x243B5A)], components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Secondary,"🕵️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
-      if (id === "lt_identity") return i.update({ embeds:[makeEmbed("🪪 نظام الهويات", "إنشاء الهوية وعرض هوياتك وحذفها. استخدم أزرار اللوحات المنشورة أو أوامر الهوية الحالية.", 0xC9A227)], components:[new ActionRowBuilder().addComponents(button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
-      if (id === "lt_trips") return i.update({ embeds:[makeEmbed("✈️ نظام الرحلات", "لوحة الرحلات. أوامر الرحلات الحالية مستمرة كما هي.", 0xC9A227)], components:[new ActionRowBuilder().addComponents(button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
+      if (id === "lt_identity") return i.update(identityControlPanel());
+      if (id === "lt_trips") return i.update(tripsControlPanel());
       if (id === "lt_laws") return i.update({ ...lawsPanel() });
+      if (id === "lt_identity_create") return i.showModal(makeModal("lt_identity_create_modal","إنشاء هوية جديدة",[["name","اسم الشخصية"],["age","العمر"],["city","مدينة الميلاد"],["gender","الجنس: ذكر أو أنثى"]]));
+      if (id === "lt_identity_list") {
+        const rows=await supabaseRequest("identities?guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=id,name,age,city,gender,status&order=created_at.asc");
+        return i.reply({embeds:[makeEmbed("هوياتي",rows.length?rows.map(x=>"**"+x.id+"** — "+x.name+"، "+x.age+" — "+x.city+" — "+x.gender+" — "+x.status).join("\n"):"لا توجد هويات مسجلة.")],ephemeral:true});
+      }
+      if (id === "lt_identity_delete") return i.showModal(makeModal("lt_identity_delete_modal","حذف هوية",[["id","رقم الهوية"]]));
+      if (id === "lt_identity_fingerprint") return i.showModal(makeModal("lt_identity_fingerprint_modal","جهاز التبصيم",[["id","رقم الهوية"]]));
+      if (id === "lt_trip_current") {
+        const trip=db.rpSystems?.trips?.[i.guild.id];
+        if(!trip?.active) return i.reply({content:"لا توجد رحلة نشطة حاليًا.",ephemeral:true});
+        return i.reply({embeds:[makeEmbed("الرحلة الحالية","**صاحب الرحلة:** "+trip.owner+"\n**المساعد:** "+trip.assistant+"\n**الوقت:** "+trip.time+"\n**الأخبار:** "+trip.news,0xC9A227)],ephemeral:true});
+      }
+      if (id === "lt_trip_start" || id === "lt_trip_hurricane") {
+        if(!isAdmin(i)) return i.reply({content:"إدارة الرحلات للإدارة فقط.",ephemeral:true});
+        const hurricane=id==="lt_trip_hurricane";
+        return i.showModal(makeModal(hurricane?"lt_trip_hurricane_modal":"lt_trip_start_modal",hurricane?"تجديد الرحلة (هوريكان)":"بدء رحلة جديدة",[["owner","صاحب الرحلة"],["assistant","مساعد الرحلة"],["time","وقت الرحلة"],["news","أخبار الرحلة",TextInputStyle.Paragraph,800]]));
+      }
+      if (id === "lt_trip_end") {
+        if(!isAdmin(i)) return i.reply({content:"إنهاء الرحلات للإدارة فقط.",ephemeral:true});
+        const trip=db.rpSystems?.trips?.[i.guild.id];
+        if(!trip?.active) return i.reply({content:"لا توجد رحلة نشطة.",ephemeral:true});
+        trip.active=false;trip.endedAt=new Date().toISOString();trip.endedBy=i.user.id;saveDatabase();
+        return i.reply({content:"تم إنهاء الرحلة الحالية.",ephemeral:true});
+      }
       if (id === "lt_cia_people") return i.update(ciaSectionPanel("people"));
       if (id === "lt_cia_ranks") return i.update(ciaSectionPanel("ranks"));
       if (id === "lt_cia_jobs") return i.update(ciaSectionPanel("jobs"));
@@ -1715,6 +1745,42 @@ client.on("interactionCreate", async i => {
     if (i.isModalSubmit()) {
 
 
+      if (i.customId === "lt_identity_create_modal") {
+        await i.deferReply({ephemeral:true});
+        const existing=await supabaseRequest("identities?guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=id");
+        if(existing.length>=4) return i.editReply("وصلت إلى الحد الأعلى: أربع هويات.");
+        const name=i.fields.getTextInputValue("name").trim(),age=Number(i.fields.getTextInputValue("age").trim()),city=i.fields.getTextInputValue("city").trim(),gender=i.fields.getTextInputValue("gender").trim();
+        if(!name||!Number.isInteger(age)||age<1||age>120||!city||!["ذكر","أنثى"].includes(gender)) return i.editReply("تحقق من البيانات: العمر رقم صحيح، والجنس ذكر أو أنثى.");
+        const identity={id:"LT-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase(),guild_id:i.guild.id,user_id:i.user.id,name,age,city,gender,status:"pending"};
+        await supabaseRequest("identities","POST",identity,"return=minimal");
+        const review=db.config.reviewChannelId?await i.guild.channels.fetch(db.config.reviewChannelId).catch(()=>null):null;
+        if(review){const row=new ActionRowBuilder().addComponents(button("identity_accept_"+identity.id,"اعتماد الهوية",ButtonStyle.Success),button("identity_reject_"+identity.id,"رفض الهوية",ButtonStyle.Danger));await review.send({embeds:[makeEmbed("طلب هوية جديد","**العضو:** "+i.user+"\n**رقم الهوية:** "+identity.id+"\n**الاسم:** "+name+"\n**العمر:** "+age+"\n**المدينة:** "+city+"\n**الجنس:** "+gender)],components:[row]});}
+        await i.user.send("تم استلام طلب هويتك في LIGHTING TOWN. رقم الهوية: **"+identity.id+"**. الحالة: بانتظار الاعتماد.").catch(()=>{});
+        return i.editReply("تم إرسال طلب الهوية للإدارة. رقمها: **"+identity.id+"**.");
+      }
+      if (i.customId === "lt_identity_delete_modal") {
+        const id=i.fields.getTextInputValue("id").trim(),rows=await supabaseRequest("identities?id=eq."+encodeURIComponent(id)+"&guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=id");
+        if(!rows.length) return i.reply({content:"لم يتم العثور على هوية تخصك بهذا الرقم.",ephemeral:true});
+        await supabaseRequest("identities?id=eq."+encodeURIComponent(id)+"&guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id,"DELETE");
+        return i.reply({content:"تم حذف الهوية **"+id+"**.",ephemeral:true});
+      }
+      if (i.customId === "lt_identity_fingerprint_modal") {
+        if(!isAdmin(i)) return i.reply({content:"جهاز التبصيم للإدارة فقط.",ephemeral:true});
+        const id=i.fields.getTextInputValue("id").trim(),rows=await supabaseRequest("identities?id=eq."+encodeURIComponent(id)+"&guild_id=eq."+i.guild.id+"&select=id,user_id,name,age,city,gender,status");
+        if(!rows.length) return i.reply({content:"لا توجد بصمة مطابقة لرقم الهوية.",ephemeral:true});
+        const x=rows[0];
+        return i.reply({embeds:[makeEmbed("نتيجة جهاز التبصيم","**رقم الهوية:** "+x.id+"\n**صاحب الهوية:** <@"+x.user_id+">\n**الاسم:** "+x.name+"\n**العمر:** "+x.age+"\n**المدينة:** "+x.city+"\n**الجنس:** "+x.gender+"\n**الحالة:** "+x.status)],ephemeral:true});
+      }
+      if (i.customId === "lt_trip_start_modal" || i.customId === "lt_trip_hurricane_modal") {
+        if(!isAdmin(i)) return i.reply({content:"إدارة الرحلات للإدارة فقط.",ephemeral:true});
+        const rp=db.rpSystems||={trips:{}};rp.trips||={};
+        const previous=rp.trips[i.guild.id],hurricane=i.customId==="lt_trip_hurricane_modal";
+        if(!hurricane&&previous?.active) return i.reply({content:"توجد رحلة نشطة بالفعل. استخدم تجديد الرحلة أو أنهها أولًا.",ephemeral:true});
+        if(hurricane&&previous?.active){previous.active=false;previous.endedAt=new Date().toISOString();}
+        const trip={active:true,owner:i.fields.getTextInputValue("owner").trim(),assistant:i.fields.getTextInputValue("assistant").trim()||"غير محدد",time:i.fields.getTextInputValue("time").trim(),news:i.fields.getTextInputValue("news").trim()||"لا توجد أخبار",startedBy:i.user.id,startedAt:new Date().toISOString(),renewedAfterHurricane:hurricane};
+        rp.trips[i.guild.id]=trip;saveDatabase();
+        return i.reply({embeds:[makeEmbed(hurricane?"🌪️ تم تجديد الرحلة":"╭・✈️・رحلات LIGHTING TOWN・╮","**صاحب الرحلة:** "+trip.owner+"\n**المساعد:** "+trip.assistant+"\n**الوقت:** "+trip.time+"\n**أخبار الرحلة:** "+trip.news,0xC9A227)]});
+      }
       if (["lt_cia_budget_add_modal","lt_cia_budget_spend_modal"].includes(i.customId)) {
         if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
         const amount=Number(i.fields.getTextInputValue("amount").trim()),reason=i.fields.getTextInputValue("reason").trim();
