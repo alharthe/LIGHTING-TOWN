@@ -101,6 +101,14 @@ function seedMilitaryDefaults(data) {
   const ciaJob = ciaJobs.jobs[ciaJobName] ||= { ranks: [...ciaRanks], managerIds: [] };
   ciaJob.ranks ||= [...ciaRanks]; ciaJob.managerIds ||= [];
   if (!ciaJob.ranks.length) ciaJob.ranks = [...ciaRanks];
+  data.ciaFinance ||= {};
+  data.ciaFinance[data.config?.guildId || "default"] ||= { balance: 0, ledger: [] };
+  data.ciaVehicles ||= {};
+  data.ciaLaws ||= [
+    "تُحفظ سرية المعلومات والملفات التابعة للقطاع.",
+    "يُلتزم بالتسلسل الإداري وعدم استغلال الصلاحيات.",
+    "تُسجل المباشرة والخروج بدقة، ويُرفع الغياب وفق الإجراءات المعتمدة."
+  ];
 }
 let db = loadDatabase();
 function saveDatabase() {
@@ -166,6 +174,11 @@ async function ensureBankAccount(guildId, userId) {
   return rows[0];
 }
 function isAdmin(i) { return Boolean(i.memberPermissions?.has(PermissionFlagsBits.Administrator)); }
+function canManageCIA(i) {
+  const military = db.military?.sectors?.CIA?.managerIds || [];
+  const sector = db.sectors?.CIA?.managerIds || [];
+  return isAdmin(i) || military.includes(i.user.id) || sector.includes(i.user.id);
+}
 function makeEmbed(title, description, color = 0xC9A227) {
   return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description)
     .setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
@@ -399,8 +412,12 @@ function ciaSectionPanel(section) {
     rows.push(new ActionRowBuilder().addComponents(button("lt_cia_rank_list","عرض رتب CIA",ButtonStyle.Primary,"📋"),button("lt_cia_rank_add","إضافة رتبة",ButtonStyle.Success,"➕")));
   } else if(section==="jobs"){
     rows.push(new ActionRowBuilder().addComponents(button("lt_cia_job_list","عرض وظائف القطاع",ButtonStyle.Primary,"📋")));
-  } else if(["budget","vehicles","laws"].includes(section)){
-    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_feature_info","تفاصيل النظام",ButtonStyle.Secondary,"ℹ️")));
+  } else if(section==="budget"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_budget_view","عرض الميزانية",ButtonStyle.Primary,"📊"),button("lt_cia_budget_add","إضافة للميزانية",ButtonStyle.Success,"➕"),button("lt_cia_budget_spend","تسجيل مصروف",ButtonStyle.Danger,"➖")));
+  } else if(section==="vehicles"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_vehicle_list","سجل المركبات",ButtonStyle.Primary,"🚘"),button("lt_cia_vehicle_add","إضافة مركبة",ButtonStyle.Success,"➕"),button("lt_cia_vehicle_remove","حذف مركبة",ButtonStyle.Danger,"➖")));
+  } else if(section==="laws"){
+    rows.push(new ActionRowBuilder().addComponents(button("lt_cia_law_list","عرض قوانين القطاع",ButtonStyle.Primary,"📜"),button("lt_cia_law_add","إضافة قانون",ButtonStyle.Success,"➕"),button("lt_cia_law_remove","حذف قانون",ButtonStyle.Danger,"➖")));
   }
   rows.push(new ActionRowBuilder().addComponents(button("lt_cia","رجوع إلى C.I.A",ButtonStyle.Secondary,"↩️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠")));
   return {embeds:[makeEmbed("C.I.A | "+names[section],"اختر العملية المطلوبة. العمليات الإدارية تخضع لصلاحيات مسؤولي قطاع CIA.",0x111111)],components:rows};
@@ -1511,7 +1528,37 @@ client.on("interactionCreate", async i => {
       if (id === "lt_cia_budget") return i.update(ciaSectionPanel("budget"));
       if (id === "lt_cia_vehicles") return i.update(ciaSectionPanel("vehicles"));
       if (id === "lt_cia_laws") return i.update(ciaSectionPanel("laws"));
-      if (id === "lt_cia_feature_info") return i.reply({content:"هذا القسم ظاهر في لوحة CIA، لكن وظائفه التفصيلية لم تُربط بعد.",ephemeral:true});
+      if (id === "lt_cia_budget_view") {
+        const account=db.ciaFinance?.[i.guild.id]||{balance:0,ledger:[]};
+        return i.reply({embeds:[makeEmbed("ميزانية قطاع C.I.A","**الرصيد المتاح:** "+Number(account.balance||0).toLocaleString("en-US")+"\n**عدد العمليات:** "+(account.ledger||[]).length,0xC9A227)],ephemeral:true});
+      }
+      if (id === "lt_cia_budget_add" || id === "lt_cia_budget_spend") {
+        if(!canManageCIA(i)) return i.reply({content:"إدارة ميزانية CIA لمسؤولي القطاع فقط.",ephemeral:true});
+        const spend=id==="lt_cia_budget_spend";
+        return i.showModal(makeModal(spend?"lt_cia_budget_spend_modal":"lt_cia_budget_add_modal",spend?"تسجيل مصروف CIA":"إضافة مبلغ لميزانية CIA",[["amount","المبلغ"],["reason","السبب",TextInputStyle.Paragraph,500]]));
+      }
+      if (id === "lt_cia_vehicle_list") {
+        const rows=(db.ciaVehicles?.[i.guild.id]||[]);
+        const body=rows.length?rows.slice(-25).map((v,n)=>(n+1)+". **"+v.name+"** — اللوحة: "+v.plate+" — العهدة: "+(v.assignedTo?"<@"+v.assignedTo+">":"غير محددة")).join("\n"):"لا توجد مركبات مسجلة للقطاع.";
+        return i.reply({embeds:[makeEmbed("سجل مركبات C.I.A",body,0x111111)],ephemeral:true});
+      }
+      if (id === "lt_cia_vehicle_add") {
+        if(!canManageCIA(i)) return i.reply({content:"إضافة مركبات CIA لمسؤولي القطاع فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_cia_vehicle_add_modal","تسجيل مركبة CIA",[["name","اسم أو نوع المركبة"],["plate","رقم اللوحة"],["member","منشن المستلم أو ID (اختياري)"]]));
+      }
+      if (id === "lt_cia_vehicle_remove") {
+        if(!canManageCIA(i)) return i.reply({content:"إدارة مركبات CIA لمسؤولي القطاع فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_cia_vehicle_remove_modal","حذف مركبة CIA",[["plate","رقم لوحة المركبة"]]));
+      }
+      if (id === "lt_cia_law_list") {
+        const laws=db.ciaLaws||[];
+        return i.reply({embeds:[makeEmbed("قوانين قطاع C.I.A",laws.length?laws.map((x,n)=>(n+1)+". "+x).join("\n\n"):"لا توجد قوانين مسجلة.",0x111111)],ephemeral:true});
+      }
+      if (id === "lt_cia_law_add" || id === "lt_cia_law_remove") {
+        if(!canManageCIA(i)) return i.reply({content:"إدارة قوانين CIA لمسؤولي القطاع فقط.",ephemeral:true});
+        const add=id==="lt_cia_law_add";
+        return i.showModal(makeModal(add?"lt_cia_law_add_modal":"lt_cia_law_remove_modal",add?"إضافة قانون CIA":"حذف قانون CIA",add?[["law","نص القانون",TextInputStyle.Paragraph,1500]]:[["number","رقم القانون"]]));
+      }
       if (id === "lt_cia_staff_list") {
         const records=Object.values(db.military?.members||{}).filter(r=>r.guildId===i.guild.id&&r.sector==="CIA"&&r.status!=="مفصول");
         const body=records.length?records.slice(0,25).map((r,n)=>(n+1)+". <@"+r.userId+"> — **"+(r.name||"بدون اسم")+"** — "+r.rank+" — "+(r.status||"على رأس العمل")).join("\\n"):"لا يوجد موظفون مسجلون في قطاع CIA.";
@@ -1668,13 +1715,58 @@ client.on("interactionCreate", async i => {
     if (i.isModalSubmit()) {
 
 
+      if (["lt_cia_budget_add_modal","lt_cia_budget_spend_modal"].includes(i.customId)) {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const amount=Number(i.fields.getTextInputValue("amount").trim()),reason=i.fields.getTextInputValue("reason").trim();
+        if(!Number.isSafeInteger(amount)||amount<1) return i.reply({content:"أدخل مبلغًا صحيحًا أكبر من صفر.",ephemeral:true});
+        const accounts=db.ciaFinance||={}; const account=accounts[i.guild.id]||={balance:0,ledger:[]}; account.ledger||=[];
+        const spend=i.customId==="lt_cia_budget_spend";
+        if(spend&&account.balance<amount) return i.reply({content:"رصيد الميزانية لا يكفي لهذا المصروف.",ephemeral:true});
+        account.balance=Number(account.balance||0)+(spend?-amount:amount);
+        account.ledger.push({type:spend?"صرف":"إضافة",amount,reason,actorId:i.user.id,createdAt:new Date().toISOString()});
+        saveDatabase();
+        const logs=db.auditLogs||=[]; logs.push({guildId:i.guild.id,actorId:i.user.id,action:spend?"cia_budget_spend":"cia_budget_add",amount,reason,createdAt:new Date().toISOString()});
+        saveDatabase();
+        return i.reply({embeds:[makeEmbed("تم تحديث ميزانية C.I.A","**العملية:** "+(spend?"مصروف":"إضافة")+"\n**المبلغ:** "+amount.toLocaleString("en-US")+"\n**الرصيد الجديد:** "+account.balance.toLocaleString("en-US")+"\n**السبب:** "+reason,0xC9A227)],ephemeral:true});
+      }
+      if (i.customId === "lt_cia_vehicle_add_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const name=i.fields.getTextInputValue("name").trim(),plate=i.fields.getTextInputValue("plate").trim().toUpperCase(),raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0]||null;
+        if(!name||!plate) return i.reply({content:"اسم المركبة ورقم اللوحة مطلوبان.",ephemeral:true});
+        const vehicles=db.ciaVehicles||={}; const rows=vehicles[i.guild.id]||=[]; if(rows.some(v=>v.plate===plate)) return i.reply({content:"رقم اللوحة مسجل مسبقًا.",ephemeral:true});
+        if(uid&&!await i.guild.members.fetch(uid).catch(()=>null)) return i.reply({content:"لم يتم العثور على العضو المستلم.",ephemeral:true});
+        rows.push({id:"CIA-"+Date.now().toString(36).toUpperCase(),name,plate,assignedTo:uid,addedBy:i.user.id,createdAt:new Date().toISOString()}); saveDatabase();
+        return i.reply({content:"تم تسجيل مركبة **"+name+"** برقم لوحة **"+plate+"** في سجل CIA.",ephemeral:true});
+      }
+      if (i.customId === "lt_cia_vehicle_remove_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const plate=i.fields.getTextInputValue("plate").trim().toUpperCase(),vehicles=db.ciaVehicles||={},rows=vehicles[i.guild.id]||[],index=rows.findIndex(v=>v.plate===plate);
+        if(index<0) return i.reply({content:"لم يتم العثور على مركبة بهذا الرقم.",ephemeral:true});
+        const removed=rows.splice(index,1)[0]; saveDatabase();
+        return i.reply({content:"تم حذف المركبة **"+removed.name+"** من سجل CIA.",ephemeral:true});
+      }
+      if (i.customId === "lt_cia_law_add_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const law=i.fields.getTextInputValue("law").trim(); if(!law) return i.reply({content:"نص القانون مطلوب.",ephemeral:true});
+        db.ciaLaws||=[]; db.ciaLaws.push(law); saveDatabase();
+        return i.reply({content:"تمت إضافة القانون إلى لائحة CIA.",ephemeral:true});
+      }
+      if (i.customId === "lt_cia_law_remove_modal") {
+        if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
+        const number=Number(i.fields.getTextInputValue("number").trim());
+        if(!Number.isInteger(number)||number<1||number>db.ciaLaws.length) return i.reply({content:"رقم القانون غير صحيح.",ephemeral:true});
+        const removed=db.ciaLaws.splice(number-1,1)[0]; saveDatabase();
+        return i.reply({content:"تم حذف القانون: "+removed,ephemeral:true});
+      }
       if (i.customId === "lt_cia_rank_add_modal") {
         const rank=i.fields.getTextInputValue("rank").trim(),sector=db.military?.sectors?.CIA;
         if(!rank) return i.reply({content:"اسم الرتبة مطلوب.",ephemeral:true});
         if(!sector) return i.reply({content:"قطاع CIA غير مهيأ في النظام العسكري.",ephemeral:true});
-        if(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id)) return i.reply({content:"ليست لديك صلاحية إضافة الرتب.",ephemeral:true});
+        if(!canManageCIA(i)) return i.reply({content:"ليست لديك صلاحية إضافة الرتب.",ephemeral:true});
         sector.ranks ||= []; if(sector.ranks.includes(rank)) return i.reply({content:"الرتبة مسجلة مسبقًا.",ephemeral:true});
         sector.ranks.push(rank);
+        const ciaJob=db.sectors?.CIA?.jobs?.["وكالة الاستخبارات المركزية"];
+        if(ciaJob){ciaJob.ranks||=[];if(!ciaJob.ranks.includes(rank))ciaJob.ranks.push(rank);}
         let discordRole=i.guild.roles.cache.find(r=>r.name===rank);
         if(!discordRole) discordRole=await i.guild.roles.create({name:rank,color:0x111111,reason:"إضافة رتبة قطاع CIA من لوحة البوت"});
         saveDatabase();
@@ -1684,7 +1776,7 @@ client.on("interactionCreate", async i => {
         const raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0];
         if(!uid) return i.reply({content:"أدخل منشن عضو صحيحًا أو Discord ID.",ephemeral:true});
         const sector=db.military?.sectors?.CIA;
-        if(!sector||(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id))) return i.reply({content:"هذه العملية لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
+        if(!sector||!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
         const target=await i.guild.members.fetch(uid).catch(()=>null); if(!target) return i.reply({content:"لم يتم العثور على العضو في هذا السيرفر.",ephemeral:true});
         const records=db.military.members ||= {};
         if(i.customId==="lt_cia_hire_modal"){
