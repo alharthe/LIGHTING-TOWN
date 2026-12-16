@@ -370,6 +370,9 @@ function mainControlPanel() {
     ]
   };
 }
+function militaryControlPanel() {
+  return {embeds:[makeEmbed("🎖️ النظام العسكري | LIGHTING TOWN","إدارة القطاعات العسكرية ومسؤوليها. اختر القطاع أو أضف قطاعًا جديدًا.",0x243B5A)],components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Primary,"🕵️"),button("lt_military_sector_list","قائمة القطاعات",ButtonStyle.Secondary,"📋"),button("lt_military_sector_add","إضافة قطاع",ButtonStyle.Success,"➕")),new ActionRowBuilder().addComponents(button("lt_military_manager_set","تعيين مسؤول قطاع",ButtonStyle.Secondary,"👤"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+}
 function identityControlPanel() {
   return {embeds:[makeEmbed("🪪 نظام الهويات | LIGHTING TOWN","أنشئ هويتك، اعرض هوياتك، أو استخدم جهاز التبصيم حسب صلاحيتك.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_identity_create","إنشاء هوية",ButtonStyle.Success,"➕"),button("lt_identity_list","هوياتي",ButtonStyle.Primary,"📋"),button("lt_identity_delete","حذف هوية",ButtonStyle.Danger,"🗑️")),new ActionRowBuilder().addComponents(button("lt_identity_fingerprint","جهاز التبصيم",ButtonStyle.Secondary,"🖐️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
 }
@@ -1526,7 +1529,20 @@ client.on("interactionCreate", async i => {
       if (id === "lt_home") return i.update(mainControlPanel());
       if (id === "lt_bank") return i.update(bankControlPanel());
       if (id === "lt_cia") return i.update(ciaControlPanel());
-      if (id === "lt_military") return i.update({ embeds:[makeEmbed("🎖️ النظام العسكري", "إدارة القطاعات والعساكر والرتب والمباشرة. تبقى أوامر العسكرية الحالية متاحة دون حذف أو تغيير.", 0x243B5A)], components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Secondary,"🕵️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
+      if (id === "lt_military") return i.update(militaryControlPanel());
+      if (id === "lt_military_sector_add") {
+        if(!isAdmin(i)) return i.reply({content:"إضافة القطاعات للإدارة فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_military_sector_add_modal","إضافة قطاع جديد",[["sector","اسم القطاع"]]));
+      }
+      if (id === "lt_military_manager_set") {
+        if(!isAdmin(i)) return i.reply({content:"تعيين مسؤولي القطاعات للإدارة فقط.",ephemeral:true});
+        return i.showModal(makeModal("lt_military_manager_modal","تعيين مسؤول قطاع",[["sector","اسم القطاع"],["member","منشن المسؤول أو ID"]]));
+      }
+      if (id === "lt_military_sector_list") {
+        const names=Object.keys(db.military?.sectors||{});
+        const body=names.length?names.map(name=>{const x=db.military.sectors[name];return "**"+name+"** — "+(x.ranks||[]).length+" رتبة — المسؤولون: "+((x.managerIds||[]).map(uid=>"<@"+uid+">").join("، ")||"لم يحدد");}).join("\n"):"لا توجد قطاعات مسجلة.";
+        return i.reply({embeds:[makeEmbed("قائمة القطاعات العسكرية",body,0x243B5A)],ephemeral:true});
+      }
       if (id === "lt_identity") return i.update(identityControlPanel());
       if (id === "lt_trips") return i.update(tripsControlPanel());
       if (id === "lt_laws") return i.update({ ...lawsPanel() });
@@ -1761,6 +1777,30 @@ client.on("interactionCreate", async i => {
     if (i.isModalSubmit()) {
 
 
+      if (i.customId === "lt_military_sector_add_modal") {
+        if(!isAdmin(i)) return i.reply({content:"إضافة القطاعات للإدارة فقط.",ephemeral:true});
+        const name=i.fields.getTextInputValue("sector").trim();
+        if(!name||name.length>60) return i.reply({content:"اسم القطاع مطلوب وبحد أقصى 60 حرفًا.",ephemeral:true});
+        db.military||={sectors:{},members:{}};db.military.sectors||={};db.sectors||={};
+        if(db.military.sectors[name]||db.sectors[name]) return i.reply({content:"هذا القطاع مسجل مسبقًا.",ephemeral:true});
+        db.military.sectors[name]={ranks:[],managerIds:[],createdBy:i.user.id,createdAt:new Date().toISOString()};
+        db.sectors[name]={jobs:{},managerIds:[]};saveDatabase();
+        return i.reply({content:"تم إنشاء قطاع **"+name+"**. يمكنك الآن إضافة الوظائف والرتب وتعيين المسؤولين.",ephemeral:true});
+      }
+      if (i.customId === "lt_military_manager_modal") {
+        if(!isAdmin(i)) return i.reply({content:"تعيين مسؤولي القطاعات للإدارة فقط.",ephemeral:true});
+        const name=i.fields.getTextInputValue("sector").trim(),raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0];
+        if(!uid) return i.reply({content:"أدخل منشن عضو صحيحًا أو Discord ID.",ephemeral:true});
+        const member=await i.guild.members.fetch(uid).catch(()=>null);
+        if(!member) return i.reply({content:"لم يتم العثور على العضو.",ephemeral:true});
+        const militarySector=db.military?.sectors?.[name],businessSector=db.sectors?.[name];
+        if(!militarySector&&!businessSector) return i.reply({content:"القطاع غير موجود.",ephemeral:true});
+        if(militarySector){militarySector.managerIds||=[];if(!militarySector.managerIds.includes(uid))militarySector.managerIds.push(uid);}
+        if(businessSector){businessSector.managerIds||=[];if(!businessSector.managerIds.includes(uid))businessSector.managerIds.push(uid);}
+        if(name==="CIA"&&militarySector) militarySector.managerIds=Array.from(new Set(militarySector.managerIds));
+        await grantApplicationReviewAccess(i.guild,uid);saveDatabase();
+        return i.reply({content:"تم تعيين "+member+" مسؤولًا عن قطاع **"+name+"**.",ephemeral:true});
+      }
       if (i.customId === "lt_identity_create_modal") {
         await i.deferReply({ephemeral:true});
         const existing=await supabaseRequest("identities?guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=id");
