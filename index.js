@@ -1674,11 +1674,14 @@ client.on("interactionCreate", async i => {
         if(!sector) return i.reply({content:"قطاع CIA غير مهيأ في النظام العسكري.",ephemeral:true});
         if(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id)) return i.reply({content:"ليست لديك صلاحية إضافة الرتب.",ephemeral:true});
         sector.ranks ||= []; if(sector.ranks.includes(rank)) return i.reply({content:"الرتبة مسجلة مسبقًا.",ephemeral:true});
-        sector.ranks.push(rank); saveDatabase();
-        return i.reply({content:"تمت إضافة **"+rank+"** إلى قائمة رتب CIA. ربطها برتبة Discord الفعلية خطوة منفصلة.",ephemeral:true});
+        sector.ranks.push(rank);
+        let discordRole=i.guild.roles.cache.find(r=>r.name===rank);
+        if(!discordRole) discordRole=await i.guild.roles.create({name:rank,color:0x111111,reason:"إضافة رتبة قطاع CIA من لوحة البوت"});
+        saveDatabase();
+        return i.reply({content:"تمت إضافة رتبة **"+rank+"** وإنشاء رتبة Discord المطابقة.",ephemeral:true});
       }
       if(["lt_cia_hire_modal","lt_cia_promote_modal","lt_cia_remove_modal"].includes(i.customId)){
-        const raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\\d{15,22}/)?.[0];
+        const raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0];
         if(!uid) return i.reply({content:"أدخل منشن عضو صحيحًا أو Discord ID.",ephemeral:true});
         const sector=db.military?.sectors?.CIA;
         if(!sector||(!isAdmin(i)&&!(sector.managerIds||[]).includes(i.user.id))) return i.reply({content:"هذه العملية لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
@@ -1689,6 +1692,8 @@ client.on("interactionCreate", async i => {
           if(!(sector.ranks||[]).includes(rank)) return i.reply({content:"الرتبة غير مسجلة في CIA.",ephemeral:true});
           if(records[uid]&&records[uid].status!=="مفصول") return i.reply({content:"للعضو سجل عسكري نشط بالفعل.",ephemeral:true});
           records[uid]={guildId:i.guild.id,userId:uid,name:target.user.username,identityNumber:identity,sector:"CIA",rank,unit,wings:0,status:"على رأس العمل",hiredBy:i.user.id,hiredAt:new Date().toISOString(),duty:{totalMs:0,sessions:[],activeSince:null}};
+          const hireRole=i.guild.roles.cache.find(r=>r.name===rank);
+          if(hireRole){if(hireRole.position>=i.guild.members.me.roles.highest.position)return i.reply({content:"رتبة البوت يجب أن تكون أعلى من رتبة الموظف.",ephemeral:true});await target.roles.add(hireRole);}
         }else{
           const rec=records[uid]; if(!rec||rec.guildId!==i.guild.id||rec.sector!=="CIA"||rec.status==="مفصول") return i.reply({content:"لا يوجد ملف CIA نشط لهذا العضو.",ephemeral:true});
           if(i.customId==="lt_cia_promote_modal"){
