@@ -439,7 +439,8 @@ const commands = [
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder().setName("send-message").setDescription("إرسال رسالة مخصصة إلى قناة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  new SlashCommandBuilder().setName("send-message").setDescription("فتح القائمة الرئيسية لأنظمة LIGHTING TOWN"),
+  new SlashCommandBuilder().setName("publish-message").setDescription("إرسال رسالة مخصصة إلى قناة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addChannelOption(o => o.setName("channel").setDescription("القناة التي ستُنشر فيها الرسالة").addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addStringOption(o => o.setName("title").setDescription("عنوان الرسالة").setRequired(true).setMaxLength(256))
     .addStringOption(o => o.setName("text").setDescription("نص الرسالة").setRequired(true).setMaxLength(4000))
@@ -605,7 +606,7 @@ client.once("ready", async () => {
 client.on("interactionCreate", async i => {
   try {
     if (i.isChatInputCommand()) {
-      if (i.commandName === "panel") return i.reply({ ...mainControlPanel(), ephemeral: false });
+      if (i.commandName === "panel" || i.commandName === "send-message") return i.reply({ ...mainControlPanel(), ephemeral: false });
 
       if (i.commandName === "identity") {
         const action = i.options.getSubcommand();
@@ -1426,7 +1427,7 @@ client.on("interactionCreate", async i => {
       if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); const result = await setupServer(i.guild); await sendPanels(i.guild); const pendingCount = await publishPendingApplications(i.guild); return i.editReply(result + " وتم نشر لوحات التفعيل والشكاوى والدعم. كما تمت مزامنة " + pendingCount + " طلب توظيف معلق إلى قناة طلبات القطاعات."); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
       if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
-      if (i.commandName === "send-message") {
+      if (i.commandName === "publish-message") {
         const channel = i.options.getChannel("channel", true);
         const title = i.options.getString("title", true);
         const text = i.options.getString("text", true);
