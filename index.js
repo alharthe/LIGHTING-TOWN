@@ -339,7 +339,71 @@ async function createCase(i, type, subject, details) {
   return channel;
 }
 
+
+function mainControlPanel() {
+  return {
+    embeds: [makeEmbed("╭・✦・LIGHTING TOWN・✦・╮", "اختر النظام الذي تريد استخدامه من الأزرار أدناه.\n\n🏦 البنك  •  🕵️ C.I.A  •  🎖️ العسكرية  •  🪪 الهويات  •  ✈️ الرحلات", 0xC9A227)],
+    components: [
+      new ActionRowBuilder().addComponents(
+        button("lt_bank", "البنك", ButtonStyle.Primary, "🏦"),
+        button("lt_cia", "C.I.A", ButtonStyle.Secondary, "🕵️"),
+        button("lt_military", "العسكرية", ButtonStyle.Secondary, "🎖️")
+      ),
+      new ActionRowBuilder().addComponents(
+        button("lt_identity", "الهويات", ButtonStyle.Secondary, "🪪"),
+        button("lt_trips", "الرحلات", ButtonStyle.Secondary, "✈️"),
+        button("lt_laws", "القوانين", ButtonStyle.Secondary, "📜")
+      )
+    ]
+  };
+}
+function bankControlPanel() {
+  return {
+    embeds: [makeEmbed("🏦 LIGHTING TOWN BANK", "اختر خدمة البنك. ستظهر نتائج الحساب لك بشكل خاص.", 0xC9A227)],
+    components: [
+      new ActionRowBuilder().addComponents(
+        button("lt_bank_balance", "رصيدي", ButtonStyle.Success, "💰"),
+        button("lt_bank_statement", "كشف الحساب", ButtonStyle.Primary, "📄"),
+        button("lt_bank_transfer", "تحويل أموال", ButtonStyle.Secondary, "🔁")
+      ),
+      new ActionRowBuilder().addComponents(button("lt_home", "العودة للرئيسية", ButtonStyle.Secondary, "↩️"))
+    ]
+  };
+}
+function ciaControlPanel() {
+  return {
+    embeds: [makeEmbed("╭・🕵️・C.I.A CONTROL・╮", "لوحة قطاع الاستخبارات المركزية\nاختر القسم المطلوب.\n\nتظل جميع أوامر البوت الحالية متاحة؛ هذه اللوحة واجهة إضافية للتنقل.", 0x111111)],
+    components: [
+      new ActionRowBuilder().addComponents(
+        button("lt_cia_people", "شؤون الموظفين", ButtonStyle.Primary, "👥"),
+        button("lt_cia_ranks", "الرتب", ButtonStyle.Secondary, "🎖️"),
+        button("lt_cia_jobs", "التوظيف", ButtonStyle.Secondary, "📋")
+      ),
+      new ActionRowBuilder().addComponents(
+        button("lt_cia_budget", "الميزانية", ButtonStyle.Secondary, "💰"),
+        button("lt_cia_vehicles", "المركبات", ButtonStyle.Secondary, "🚘"),
+        button("lt_cia_laws", "قوانين القطاع", ButtonStyle.Secondary, "📜")
+      ),
+      new ActionRowBuilder().addComponents(button("lt_home", "العودة للرئيسية", ButtonStyle.Secondary, "↩️"))
+    ]
+  };
+}
+function ciaSectionPanel(section) {
+  const descriptions = {
+    people: "إدارة ملفات الأفراد والتفعيل والترقية والفصل وكشف بيانات الموظفين. استخدم أوامر العسكرية الحالية لتنفيذ العمليات.",
+    ranks: "إدارة رتب قطاع CIA وترتيبها. الأوامر الحالية لإضافة الرتب وإدارة الأفراد ما زالت متاحة.",
+    jobs: "متابعة التوظيف والطلبات ومراجعتها وفق صلاحيات مسؤولي القطاع.",
+    budget: "واجهة الميزانية مضافة كقسم تنقل؛ ربط حسابات ميزانية CIA يحتاج إعداد حساب القطاع وقواعد الصرف.",
+    vehicles: "واجهة مركبات القطاع مضافة كقسم تنقل؛ تسجيل المركبات وربطها بسجل العهد مرحلة تالية.",
+    laws: "إدارة قوانين القطاع من نظام القوانين الحالي."
+  };
+  const names = {people:"شؤون الموظفين",ranks:"الرتب",jobs:"التوظيف",budget:"ميزانية القطاع",vehicles:"مركبات القطاع",laws:"قوانين القطاع"};
+  return { embeds:[makeEmbed("C.I.A | "+names[section], descriptions[section] || "القسم", 0x111111)],
+    components:[new ActionRowBuilder().addComponents(button("lt_cia", "رجوع إلى C.I.A", ButtonStyle.Secondary, "↩️"), button("lt_home", "الرئيسية", ButtonStyle.Secondary, "🏠"))] };
+}
+
 const commands = [
+  new SlashCommandBuilder().setName("panel").setDescription("فتح لوحة أنظمة LIGHTING TOWN التفاعلية"),
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
@@ -509,6 +573,8 @@ client.once("ready", async () => {
 client.on("interactionCreate", async i => {
   try {
     if (i.isChatInputCommand()) {
+      if (i.commandName === "panel") return i.reply({ ...mainControlPanel(), ephemeral: false });
+
       if (i.commandName === "identity") {
         const action = i.options.getSubcommand();
         if (action === "create") {
@@ -1427,6 +1493,30 @@ client.on("interactionCreate", async i => {
     }
     if (i.isButton()) {
       const id = i.customId;
+
+      if (id === "lt_home") return i.update(mainControlPanel());
+      if (id === "lt_bank") return i.update(bankControlPanel());
+      if (id === "lt_cia") return i.update(ciaControlPanel());
+      if (id === "lt_military") return i.update({ embeds:[makeEmbed("🎖️ النظام العسكري", "إدارة القطاعات والعساكر والرتب والمباشرة. تبقى أوامر العسكرية الحالية متاحة دون حذف أو تغيير.", 0x243B5A)], components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Secondary,"🕵️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
+      if (id === "lt_identity") return i.update({ embeds:[makeEmbed("🪪 نظام الهويات", "إنشاء الهوية وعرض هوياتك وحذفها. استخدم أزرار اللوحات المنشورة أو أوامر الهوية الحالية.", 0xC9A227)], components:[new ActionRowBuilder().addComponents(button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
+      if (id === "lt_trips") return i.update({ embeds:[makeEmbed("✈️ نظام الرحلات", "لوحة الرحلات. أوامر الرحلات الحالية مستمرة كما هي.", 0xC9A227)], components:[new ActionRowBuilder().addComponents(button("lt_home","الرئيسية",ButtonStyle.Secondary,"🏠"))] });
+      if (id === "lt_laws") return i.update({ ...lawsPanel() });
+      if (id === "lt_cia_people") return i.update(ciaSectionPanel("people"));
+      if (id === "lt_cia_ranks") return i.update(ciaSectionPanel("ranks"));
+      if (id === "lt_cia_jobs") return i.update(ciaSectionPanel("jobs"));
+      if (id === "lt_cia_budget") return i.update(ciaSectionPanel("budget"));
+      if (id === "lt_cia_vehicles") return i.update(ciaSectionPanel("vehicles"));
+      if (id === "lt_cia_laws") return i.update(ciaSectionPanel("laws"));
+      if (id === "lt_bank_balance") {
+        const account = await ensureBankAccount(i.guild.id, i.user.id);
+        return i.reply({ embeds:[makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** "+i.user+"\\n**رقم الحساب:** "+account.account_id+"\\n**الرصيد:** "+Number(account.balance).toLocaleString("en-US"))], ephemeral:true });
+      }
+      if (id === "lt_bank_statement") {
+        const rows = await supabaseRequest("bank_balances?guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=account_id,balance,created_at,updated_at");
+        const account = rows[0] || await ensureBankAccount(i.guild.id,i.user.id);
+        return i.reply({ embeds:[makeEmbed("كشف حسابك", "**رقم الحساب:** "+account.account_id+"\\n**الرصيد الحالي:** "+Number(account.balance).toLocaleString("en-US")+"\\n**آخر تحديث:** "+(account.updated_at ? new Date(account.updated_at).toLocaleString("ar-SA") : "لا يوجد"))], ephemeral:true });
+      }
+      if (id === "lt_bank_transfer") return i.showModal(makeModal("lt_bank_transfer_modal", "تحويل أموال", [["account","رقم الحساب أو منشن العضو"],["amount","المبلغ"]]));
       if (id.startsWith("laws_") && !isAdmin(i)) return i.reply({ content: "هذه اللوحة مخصصة للإدارة.", ephemeral: true });
       if (id === "laws_add") return i.showModal(makeModal("law_add_modal", "إضافة قانون", [
         ["section", "رقم القسم من 1 إلى 9"], ["law", "نص القانون", TextInputStyle.Paragraph, 1500]
@@ -1530,6 +1620,22 @@ client.on("interactionCreate", async i => {
     }
 
     if (i.isModalSubmit()) {
+
+      if (i.customId === "lt_bank_transfer_modal") {
+        await i.deferReply({ ephemeral: true });
+        const accountInput = i.fields.getTextInputValue("account").trim();
+        const amount = Number(i.fields.getTextInputValue("amount").trim());
+        if (!Number.isSafeInteger(amount) || amount < 1) return i.editReply("أدخل مبلغًا صحيحًا أكبر من صفر.");
+        let recipientRows = [];
+        const mentionId = accountInput.match(/\\d{15,22}/)?.[0];
+        if (mentionId) recipientRows = await supabaseRequest("bank_balances?guild_id=eq."+i.guild.id+"&user_id=eq."+mentionId+"&select=user_id,account_id");
+        if (!recipientRows.length) recipientRows = await supabaseRequest("bank_balances?guild_id=eq."+i.guild.id+"&account_id=eq."+encodeURIComponent(accountInput.toUpperCase())+"&select=user_id,account_id");
+        if (!recipientRows.length) return i.editReply("لم يتم العثور على الحساب.");
+        const targetId = recipientRows[0].user_id;
+        if (targetId === i.user.id) return i.editReply("لا يمكنك التحويل إلى حسابك نفسه.");
+        await supabaseRequest("rpc/transfer_bank_balance", "POST", { p_guild_id:i.guild.id, p_actor_id:i.user.id, p_target_id:targetId, p_amount:amount });
+        return i.editReply("تم تحويل **"+amount.toLocaleString("en-US")+"** إلى <@"+targetId+"> بنجاح.");
+      }
       if (i.customId === "law_add_modal" || i.customId === "law_delete_modal") {
         if (!isAdmin(i)) return i.reply({ content: "ليس لديك صلاحية.", ephemeral: true });
         const sectionNumber = Number(i.fields.getTextInputValue("section")), section = db.laws[sectionNumber - 1];
