@@ -1619,7 +1619,7 @@ client.on("interactionCreate", async i => {
         return i.showModal(makeModal("lt_cia_job_manager_modal","تعيين مسؤول وظيفة CIA",[["job","اسم الوظيفة المسجلة"],["member","منشن المسؤول أو ID"]]));
       }
       if (id === "lt_cia_rank_add") {
-        if(!isAdmin(i)&&!(db.military?.sectors?.CIA?.managerIds||[]).includes(i.user.id)) return i.reply({content:"إضافة الرتب لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
+        if(!canManageCIA(i)) return i.reply({content:"إضافة الرتب لمسؤول CIA أو إدارة السيرفر فقط.",ephemeral:true});
         return i.showModal(makeModal("lt_cia_rank_add_modal","إضافة رتبة CIA",[["rank","اسم الرتبة"]]));
       }
       if (id === "lt_cia_staff_hire") return i.showModal(makeModal("lt_cia_hire_modal","تعيين موظف CIA",[["member","منشن العضو أو ID"],["rank","اسم الرتبة المسجلة"],["identity","رقم الهوية"],["unit","القسم أو الوحدة"]]));
@@ -1846,7 +1846,7 @@ client.on("interactionCreate", async i => {
         if(!name) return i.reply({content:"اسم الوظيفة مطلوب.",ephemeral:true});
         if(!sector) return i.reply({content:"قطاع CIA غير مهيأ.",ephemeral:true});
         sector.jobs||={};if(sector.jobs[name]) return i.reply({content:"هذه الوظيفة مسجلة مسبقًا.",ephemeral:true});
-        sector.jobs[name]={ranks:[],managerIds:[],createdBy:i.user.id,createdAt:new Date().toISOString()};
+        sector.jobs[name]={ranks:[...(db.military?.sectors?.CIA?.ranks||[])],managerIds:[],createdBy:i.user.id,createdAt:new Date().toISOString()};
         saveDatabase();
         return i.reply({content:"تمت إضافة وظيفة **"+name+"** إلى قطاع C.I.A.",ephemeral:true});
       }
@@ -1867,8 +1867,7 @@ client.on("interactionCreate", async i => {
         if(!canManageCIA(i)) return i.reply({content:"ليست لديك صلاحية إضافة الرتب.",ephemeral:true});
         sector.ranks ||= []; if(sector.ranks.includes(rank)) return i.reply({content:"الرتبة مسجلة مسبقًا.",ephemeral:true});
         sector.ranks.push(rank);
-        const ciaJob=db.sectors?.CIA?.jobs?.["وكالة الاستخبارات المركزية"];
-        if(ciaJob){ciaJob.ranks||=[];if(!ciaJob.ranks.includes(rank))ciaJob.ranks.push(rank);}
+        for(const ciaJob of Object.values(db.sectors?.CIA?.jobs||{})){ciaJob.ranks||=[];if(!ciaJob.ranks.includes(rank))ciaJob.ranks.push(rank);}
         let discordRole=i.guild.roles.cache.find(r=>r.name===rank);
         if(!discordRole) discordRole=await i.guild.roles.create({name:rank,color:0x111111,reason:"إضافة رتبة قطاع CIA من لوحة البوت"});
         saveDatabase();
