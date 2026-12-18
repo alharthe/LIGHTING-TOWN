@@ -313,7 +313,20 @@ async function setupServer(guild) {
     attendanceChannelId: attendance.id, sectorMeetingsChannelId: sectorMeetings.id,
     sectorApplicationsChannelId: sectorApplications.id };
   saveDatabase();
-  return "تم إعداد أقسام وقنوات NIGHT CITY RP.";
+  const announcementChannel = await guild.channels.fetch(announcements.id).catch(() => null);
+  if (announcementChannel) {
+    const recent = await announcementChannel.messages.fetch({ limit: 25 }).catch(() => null);
+    const alreadyPosted = recent?.some(message => message.author.id === client.user.id &&
+      message.embeds.some(embed => embed.title === "👑 WELCOME BACK TO NIGHT CITY RP"));
+    if (!alreadyPosted) {
+      await announcementChannel.send({ embeds: [makeEmbed(
+        "👑 WELCOME BACK TO NIGHT CITY RP",
+        "رجعنا لكم من جديد!\n\nمدينة NIGHT CITY RP تفتح أبوابها من جديد. جهّز هويتك، تعرّف على الأنظمة، وابدأ قصتك من جديد.\n\n**NIGHT CITY RP — YOUR CITY, YOUR STORY.**",
+        0xD4AF37
+      )] });
+    }
+  }
+  return "تم إعداد أقسام وقنوات ورتب NIGHT CITY RP ونشر إعلان العودة.";
 }
 async function grantApplicationReviewAccess(guild, userId) {
   const channel = db.config?.applicationsChannelId
