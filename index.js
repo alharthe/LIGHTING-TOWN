@@ -203,11 +203,16 @@ async function getRole(guild, name, color) {
 async function getCategory(guild, name, overwrites) {
   let c = guild.channels.cache.find(x => x.type === ChannelType.GuildCategory && x.name === name);
   if (!c) c = await guild.channels.create({ name, type: ChannelType.GuildCategory, permissionOverwrites: overwrites });
+  else await c.permissionOverwrites.set(overwrites);
   return c;
 }
 async function getTextChannel(guild, name, parent, overwrites) {
-  let c = guild.channels.cache.find(x => x.type === ChannelType.GuildText && x.name === name && x.parentId === parent.id);
+  let c = guild.channels.cache.find(x => x.type === ChannelType.GuildText && x.name === name);
   if (!c) c = await guild.channels.create({ name, type: ChannelType.GuildText, parent: parent.id, permissionOverwrites: overwrites });
+  else {
+    if (c.parentId !== parent.id) await c.setParent(parent.id, { lockPermissions: false });
+    await c.permissionOverwrites.set(overwrites);
+  }
   return c;
 }
 async function setupServer(guild) {
@@ -219,7 +224,11 @@ async function setupServer(guild) {
   const botId = client.user.id;
   const pub = [
     { id: everyone, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny: [PermissionFlagsBits.SendMessages] },
-    { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] }
+    { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] }
+  ];
+  const chat = [
+    { id: everyone, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks] },
+    { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] }
   ];
   const priv = [
     { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
@@ -245,8 +254,16 @@ async function setupServer(guild) {
   const welcome = await getTextChannel(guild, "الترحيب", city, pub);
   const announcements = await getTextChannel(guild, "الإعلانات", city, pub);
   const general = await getTextChannel(guild, "الدردشة-العامة", city, pub);
-  const media = await getTextChannel(guild, "الصور-والفيديوهات", city, pub);
+  const media = await getTextChannel(guild, "الصور-والفيديوهات", city, chat);
   const jobs = await getTextChannel(guild, "التقديم-للوظائف", services, pub);
+  const rules = await getTextChannel(guild, "القوانين-والأنظمة", city, pub);
+  const suggestions = await getTextChannel(guild, "الاقتراحات", city, chat);
+  const news = await getTextChannel(guild, "أخبار-المدينة", city, pub);
+  const staffChat = await getTextChannel(guild, "اجتماعات-الإدارة", ac, priv);
+  const staffLogs = await getTextChannel(guild, "سجل-العمليات", ac, priv);
+  const attendance = await getTextChannel(guild, "الحضور-والانصراف", sectors, priv);
+  const sectorMeetings = await getTextChannel(guild, "اجتماعات-القطاعات", sectors, priv);
+  const sectorApplications = await getTextChannel(guild, "طلبات-الانضمام", sectors, priv);
   const identities = await getTextChannel(guild, "الهويات", services, pub);
   const bank = await getTextChannel(guild, "البنك", services, pub);
   const sectorNews = await getTextChannel(guild, "إعلانات-القطاعات", sectors, priv);
@@ -254,14 +271,27 @@ async function setupServer(guild) {
   for (const [name, color] of [
     ["مالك المدينة", 0xD4AF37], ["نائب المالك", 0xB8860B],
     ["الإدارة العليا", 0xA93226], ["إدارة المدينة", 0x922B21],
-    ["مسؤول القطاعات", 0x34495E], ["المواطن", 0xC9A227]
+    ["مسؤول القطاعات", 0x34495E], ["فريق الدعم", 0x243B5A],
+    ["المواطن", 0xC9A227], ["زائر", 0x7F8C8D]
   ]) await getRole(guild, name, color);
-  const ciaRanks = db.military?.sectors?.CIA?.ranks || [];
+  const defaultSectorRanks = {
+    SSF: ["متدرب", "جندي", "جندي أول", "عريف", "رقيب", "رقيب أول", "رئيس الرقباء", "قائد فريق", "نائب قائد القطاع", "قائد القطاع"],
+    SWAT: ["متدرب", "جندي", "جندي أول", "عريف", "رقيب", "رقيب أول", "رئيس الرقباء", "قائد وحدة", "نائب قائد القطاع", "قائد القطاع"],
+    MTF: ["متدرب", "عضو", "عضو أول", "مشرف ميداني", "رئيس فريق", "نائب قائد القطاع", "قائد القطاع"],
+    AIR: ["متدرب طيران", "طيار", "طيار أول", "مدرب طيران", "قائد سرب", "نائب قائد القطاع", "قائد القطاع"]
+  };
+  for (const [sectorName, ranks] of Object.entries(defaultSectorRanks)) {
+    const sector = db.military.sectors[sectorName] ||= { ranks: [], managerIds: [] };
+    sector.ranks ||= [];
+    sector.managerIds ||= [];
+    if (!sector.ranks.length) sector.ranks = [...ranks];
+  }
   let recruitRole = null;
-  for (const rank of ciaRanks) {
-    const role = await getRole(guild, rank, 0x111111);
-    if (role.editable && role.hexColor !== "#111111") await role.setColor(0x111111);
-    if (rank === ciaRanks[0]) recruitRole = role;
+  for (const [sectorName, sector] of Object.entries(db.military.sectors)) {
+    for (const rank of (sector.ranks || [])) {
+      const role = await getRole(guild, rank, sectorName === "CIA" ? 0x111111 : (sector.color || 0x34495E));
+      if (sectorName === "CIA" && rank === sector.ranks[0]) recruitRole = role;
+    }
   }
   db.sectors ||= {};
   db.sectors.CIA ||= { jobs: {}, managerIds: [] };
@@ -276,7 +306,11 @@ async function setupServer(guild) {
     applicationsChannelId: applications.id, logsChannelId: logs.id, lawsChannelId: laws.id,
     welcomeChannelId: welcome.id, announcementsChannelId: announcements.id, generalChannelId: general.id,
     mediaChannelId: media.id, jobsChannelId: jobs.id, identitiesChannelId: identities.id,
-    bankChannelId: bank.id, sectorNewsChannelId: sectorNews.id, sectorRosterChannelId: sectorRoster.id };
+    bankChannelId: bank.id, sectorNewsChannelId: sectorNews.id, sectorRosterChannelId: sectorRoster.id,
+    rulesChannelId: rules.id, suggestionsChannelId: suggestions.id, newsChannelId: news.id,
+    staffChatChannelId: staffChat.id, staffLogsChannelId: staffLogs.id,
+    attendanceChannelId: attendance.id, sectorMeetingsChannelId: sectorMeetings.id,
+    sectorApplicationsChannelId: sectorApplications.id };
   saveDatabase();
   return "تم إعداد أقسام وقنوات NIGHT CITY RP.";
 }
@@ -316,9 +350,16 @@ async function sendPanels(guild) {
   const c = await guild.channels.fetch(db.config.complaintsChannelId).catch(() => null);
   const t = await guild.channels.fetch(db.config.supportChannelId).catch(() => null);
   if (!a || !c || !t) throw new Error("حدد قنوات التفعيل والشكاوى والدعم أولًا باستخدام /set-channel.");
-  await a.send({ embeds: [makeEmbed("NIGHT CITY RP | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
-  await c.send({ embeds: [makeEmbed("NIGHT CITY RP | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
-  await t.send({ embeds: [makeEmbed("NIGHT CITY RP | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
+  const hasPanel = async (channel, title) => {
+    const messages = await channel.messages.fetch({ limit: 25 }).catch(() => null);
+    return Boolean(messages?.some(message => message.author.id === client.user.id && message.embeds.some(embed => embed.title === title)));
+  };
+  if (!(await hasPanel(a, "NIGHT CITY RP | التفعيل")))
+    await a.send({ embeds: [makeEmbed("NIGHT CITY RP | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
+  if (!(await hasPanel(c, "NIGHT CITY RP | الشكاوى")))
+    await c.send({ embeds: [makeEmbed("NIGHT CITY RP | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
+  if (!(await hasPanel(t, "NIGHT CITY RP | الدعم الفني")))
+    await t.send({ embeds: [makeEmbed("NIGHT CITY RP | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
 }
 function lawsPanel() {
   return {
@@ -2085,7 +2126,7 @@ client.on("guildMemberAdd", async member => {
     const channelId = db.config?.welcomeChannelId;
     const channel = channelId ? await member.guild.channels.fetch(channelId).catch(() => null) : null;
     if (!channel) return;
-    await channel.send({ embeds: [makeEmbed("👑 WELCOME TO NIGHT CITY RP", "ياهلا فيك " + member + "!\\nنورت مدينتك، اقرأ القوانين وابدأ رحلتك في NIGHT CITY RP.", 0xC9A227)] });
+    await channel.send({ embeds: [makeEmbed("👑 WELCOME TO NIGHT CITY RP", "ياهلا فيك " + member + "!\nنورت مدينتك، اقرأ القوانين وابدأ رحلتك في NIGHT CITY RP.", 0xC9A227)] });
   } catch (error) { console.error("Welcome message failed:", error); }
 });
 
