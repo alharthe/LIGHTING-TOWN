@@ -1,8 +1,7 @@
-
 {
-  "name": "lighting-town-bot",
+  "name": "night-city-rp-bot",
   "version": "2.0.0",
-  "description": "LIGHTING TOWN Discord Systems",
+  "description": "NIGHT CITY RP Discord Systems",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
