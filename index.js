@@ -513,9 +513,6 @@ function ciaSectionPanel(section) {
 
 const commands = [
   new SlashCommandBuilder().setName("panel").setDescription("فتح لوحة أنظمة NIGHT CITY RP التفاعلية"),
-  new SlashCommandBuilder().setName("activate").setDescription("تفعيل عضو ومنحه رتبة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .addUserOption(o => o.setName("member").setDescription("العضو المطلوب تفعيله").setRequired(true))
-    .addRoleOption(o => o.setName("role").setDescription("الرتبة التي ستُمنح").setRequired(true)),
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
