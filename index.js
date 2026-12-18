@@ -16,7 +16,7 @@ if (!TOKEN) throw new Error("Missing DISCORD_TOKEN.");
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
 const DB_FILE = "./database.json";
 const DEFAULT_LAWS = [
-  { name: "التعريفات العامة", description: "التعريفات والمصطلحات المعتمدة في LIGHTING TOWN.", laws: [
+  { name: "التعريفات العامة", description: "التعريفات والمصطلحات المعتمدة في NIGHT CITY RP.", laws: [
     "VDM: استخدام المركبة لصدم أو دهس الآخرين دون مبرر تمثيلي.",
     "RDM: الاعتداء أو إطلاق النار على الآخرين دون سبب أو سيناريو تمثيلي.",
     "LAR: الخوف على الحياة والتصرف بما يحافظ على سلامة الشخصية عند التهديد.",
@@ -146,11 +146,11 @@ async function loadCloudDatabase(guildId) {
     db.config ||= {}; db.members ||= {}; db.applications ||= {}; db.tickets ||= {};
     db.complaints ||= {}; db.sectors ||= {}; seedMilitaryDefaults(db);
     if (!Array.isArray(db.laws) || !db.laws.length) db.laws = DEFAULT_LAWS.map(x => ({ ...x, laws: [...x.laws] }));
-    console.log("Persistent LIGHTING TOWN data loaded from Supabase.");
+    console.log("Persistent NIGHT CITY RP data loaded from Supabase.");
   } else {
     saveDatabase();
     await cloudSaveQueue;
-    console.log("Initialized persistent LIGHTING TOWN data in Supabase.");
+    console.log("Initialized persistent NIGHT CITY RP data in Supabase.");
   }
 }
 async function supabaseRequest(path, method = "GET", body = null, prefer = null) {
@@ -181,7 +181,7 @@ function canManageCIA(i) {
 }
 function makeEmbed(title, description, color = 0xC9A227) {
   return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description)
-    .setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
+    .setFooter({ text: "NIGHT CITY RP" }).setTimestamp();
 }
 function button(id, label, style, emoji) {
   const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -197,7 +197,7 @@ function makeModal(id, title, fields) {
 }
 async function getRole(guild, name, color) {
   let r = guild.roles.cache.find(x => x.name === name);
-  if (!r) r = await guild.roles.create({ name, color, reason: "LIGHTING TOWN setup" });
+  if (!r) r = await guild.roles.create({ name, color, reason: "NIGHT CITY RP setup" });
   return r;
 }
 async function getCategory(guild, name, overwrites) {
@@ -228,7 +228,7 @@ async function setupServer(guild) {
     { id: admin.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
   ];
   const pc = await getCategory(guild, "خدمات الأعضاء", pub);
-  const ac = await getCategory(guild, "إدارة LIGHTING TOWN", priv);
+  const ac = await getCategory(guild, "إدارة NIGHT CITY RP", priv);
   const cc = await getCategory(guild, "الشكاوى الخاصة", priv);
   const tc = await getCategory(guild, "تذاكر الدعم الفني", priv);
   const activation = await getTextChannel(guild, "التفعيل", pc, pub);
@@ -257,7 +257,7 @@ async function setupServer(guild) {
     complaintsChannelId: complaints.id, supportChannelId: support.id, reviewChannelId: review.id,
     applicationsChannelId: applications.id, logsChannelId: logs.id, lawsChannelId: laws.id };
   saveDatabase();
-  return "تم إعداد أقسام وقنوات LIGHTING TOWN.";
+  return "تم إعداد أقسام وقنوات NIGHT CITY RP.";
 }
 async function grantApplicationReviewAccess(guild, userId) {
   const channel = db.config?.applicationsChannelId
@@ -295,13 +295,13 @@ async function sendPanels(guild) {
   const c = await guild.channels.fetch(db.config.complaintsChannelId).catch(() => null);
   const t = await guild.channels.fetch(db.config.supportChannelId).catch(() => null);
   if (!a || !c || !t) throw new Error("حدد قنوات التفعيل والشكاوى والدعم أولًا باستخدام /set-channel.");
-  await a.send({ embeds: [makeEmbed("LIGHTING TOWN | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
-  await c.send({ embeds: [makeEmbed("LIGHTING TOWN | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
-  await t.send({ embeds: [makeEmbed("LIGHTING TOWN | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
+  await a.send({ embeds: [makeEmbed("NIGHT CITY RP | التفعيل", "اضغط الزر لتقديم طلب التفعيل.")], components: [new ActionRowBuilder().addComponents(button("activation_open", "طلب تفعيل", ButtonStyle.Success, "✅"))] });
+  await c.send({ embeds: [makeEmbed("NIGHT CITY RP | الشكاوى", "اضغط الزر لفتح قناة شكوى خاصة.", 0xC0392B)], components: [new ActionRowBuilder().addComponents(button("complaint_open", "تقديم شكوى", ButtonStyle.Danger, "📩"))] });
+  await t.send({ embeds: [makeEmbed("NIGHT CITY RP | الدعم الفني", "اضغط الزر لفتح تذكرة دعم خاصة.", 0x243B5A)], components: [new ActionRowBuilder().addComponents(button("ticket_open", "فتح تذكرة", ButtonStyle.Primary, "🎫"))] });
 }
 function lawsPanel() {
   return {
-    embeds: [makeEmbed("╭・⚙️・إدارة قوانين LIGHTING TOWN・╮", "اختر العملية المطلوبة: إضافة قانون، حذف قانون، عرض الأقسام أو نشر القوانين.")],
+    embeds: [makeEmbed("╭・⚙️・إدارة قوانين NIGHT CITY RP・╮", "اختر العملية المطلوبة: إضافة قانون، حذف قانون، عرض الأقسام أو نشر القوانين.")],
     components: [
       new ActionRowBuilder().addComponents(
         button("laws_publish", "نشر القوانين", ButtonStyle.Success, "📜"),
@@ -355,7 +355,7 @@ async function createCase(i, type, subject, details) {
 
 function mainControlPanel() {
   return {
-    embeds: [makeEmbed("╭・✦・LIGHTING TOWN・✦・╮", "اختر النظام الذي تريد استخدامه من الأزرار أدناه.\n\n🏦 البنك  •  🕵️ C.I.A  •  🎖️ العسكرية  •  🪪 الهويات  •  ✈️ الرحلات", 0xC9A227)],
+    embeds: [makeEmbed("╭・✦・NIGHT CITY RP・✦・╮", "اختر النظام الذي تريد استخدامه من الأزرار أدناه.\n\n🏦 البنك  •  🕵️ C.I.A  •  🎖️ العسكرية  •  🪪 الهويات  •  ✈️ الرحلات", 0xC9A227)],
     components: [
       new ActionRowBuilder().addComponents(
         button("lt_bank", "البنك", ButtonStyle.Primary, "🏦"),
@@ -366,22 +366,23 @@ function mainControlPanel() {
         button("lt_identity", "الهويات", ButtonStyle.Secondary, "🪪"),
         button("lt_trips", "الرحلات", ButtonStyle.Secondary, "✈️"),
         button("lt_laws", "القوانين", ButtonStyle.Secondary, "📜")
-      )
+      ),
+      new ActionRowBuilder().addComponents(button("nc_full_setup", "تجهيز NIGHT CITY بالكامل", ButtonStyle.Success, "⚡"))
     ]
   };
 }
 function militaryControlPanel() {
-  return {embeds:[makeEmbed("🎖️ النظام العسكري | LIGHTING TOWN","إدارة القطاعات العسكرية ومسؤوليها. اختر القطاع أو أضف قطاعًا جديدًا.",0x243B5A)],components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Primary,"🕵️"),button("lt_military_sector_list","قائمة القطاعات",ButtonStyle.Secondary,"📋"),button("lt_military_sector_add","إضافة قطاع",ButtonStyle.Success,"➕")),new ActionRowBuilder().addComponents(button("lt_military_manager_set","تعيين مسؤول قطاع",ButtonStyle.Secondary,"👤"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+  return {embeds:[makeEmbed("🎖️ النظام العسكري | NIGHT CITY RP","إدارة القطاعات العسكرية ومسؤوليها. اختر القطاع أو أضف قطاعًا جديدًا.",0x243B5A)],components:[new ActionRowBuilder().addComponents(button("lt_cia","قطاع C.I.A",ButtonStyle.Primary,"🕵️"),button("lt_military_sector_list","قائمة القطاعات",ButtonStyle.Secondary,"📋"),button("lt_military_sector_add","إضافة قطاع",ButtonStyle.Success,"➕")),new ActionRowBuilder().addComponents(button("lt_military_manager_set","تعيين مسؤول قطاع",ButtonStyle.Secondary,"👤"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
 }
 function identityControlPanel() {
-  return {embeds:[makeEmbed("🪪 نظام الهويات | LIGHTING TOWN","أنشئ هويتك، اعرض هوياتك، أو استخدم جهاز التبصيم حسب صلاحيتك.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_identity_create","إنشاء هوية",ButtonStyle.Success,"➕"),button("lt_identity_list","هوياتي",ButtonStyle.Primary,"📋"),button("lt_identity_delete","حذف هوية",ButtonStyle.Danger,"🗑️")),new ActionRowBuilder().addComponents(button("lt_identity_fingerprint","جهاز التبصيم",ButtonStyle.Secondary,"🖐️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+  return {embeds:[makeEmbed("🪪 نظام الهويات | NIGHT CITY RP","أنشئ هويتك، اعرض هوياتك، أو استخدم جهاز التبصيم حسب صلاحيتك.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_identity_create","إنشاء هوية",ButtonStyle.Success,"➕"),button("lt_identity_list","هوياتي",ButtonStyle.Primary,"📋"),button("lt_identity_delete","حذف هوية",ButtonStyle.Danger,"🗑️")),new ActionRowBuilder().addComponents(button("lt_identity_fingerprint","جهاز التبصيم",ButtonStyle.Secondary,"🖐️"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
 }
 function tripsControlPanel() {
-  return {embeds:[makeEmbed("✈️ نظام الرحلات | LIGHTING TOWN","إدارة الرحلات ومتابعة الرحلة الحالية. بدء الرحلة وتجديدها وإنهاؤها للإدارة.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_trip_current","الرحلة الحالية",ButtonStyle.Primary,"📋"),button("lt_trip_start","بدء رحلة",ButtonStyle.Success,"✈️"),button("lt_trip_hurricane","تجديد الرحلة",ButtonStyle.Secondary,"🌪️")),new ActionRowBuilder().addComponents(button("lt_trip_end","إنهاء الرحلة",ButtonStyle.Danger,"🛑"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
+  return {embeds:[makeEmbed("✈️ نظام الرحلات | NIGHT CITY RP","إدارة الرحلات ومتابعة الرحلة الحالية. بدء الرحلة وتجديدها وإنهاؤها للإدارة.",0xC9A227)],components:[new ActionRowBuilder().addComponents(button("lt_trip_current","الرحلة الحالية",ButtonStyle.Primary,"📋"),button("lt_trip_start","بدء رحلة",ButtonStyle.Success,"✈️"),button("lt_trip_hurricane","تجديد الرحلة",ButtonStyle.Secondary,"🌪️")),new ActionRowBuilder().addComponents(button("lt_trip_end","إنهاء الرحلة",ButtonStyle.Danger,"🛑"),button("lt_home","الرئيسية",ButtonStyle.Secondary,"↩️"))]};
 }
 function bankControlPanel() {
   return {
-    embeds: [makeEmbed("🏦 LIGHTING TOWN BANK", "اختر خدمة البنك. ستظهر نتائج الحساب لك بشكل خاص.", 0xC9A227)],
+    embeds: [makeEmbed("🏦 NIGHT CITY RP BANK", "اختر خدمة البنك. ستظهر نتائج الحساب لك بشكل خاص.", 0xC9A227)],
     components: [
       new ActionRowBuilder().addComponents(
         button("lt_bank_balance", "رصيدي", ButtonStyle.Success, "💰"),
@@ -435,11 +436,11 @@ function ciaSectionPanel(section) {
 }
 
 const commands = [
-  new SlashCommandBuilder().setName("panel").setDescription("فتح لوحة أنظمة LIGHTING TOWN التفاعلية"),
-  new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("panel").setDescription("فتح لوحة أنظمة NIGHT CITY RP التفاعلية"),
+  new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين LIGHTING TOWN").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder().setName("send-message").setDescription("فتح القائمة الرئيسية لأنظمة LIGHTING TOWN"),
+  new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder().setName("send-message").setDescription("فتح القائمة الرئيسية لأنظمة NIGHT CITY RP"),
   new SlashCommandBuilder().setName("publish-message").setDescription("إرسال رسالة مخصصة إلى قناة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addChannelOption(o => o.setName("channel").setDescription("القناة التي ستُنشر فيها الرسالة").addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addStringOption(o => o.setName("title").setDescription("عنوان الرسالة").setRequired(true).setMaxLength(256))
@@ -521,7 +522,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("manager").setDescription("تعيين مسؤول للقطاع").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("job-manager").setDescription("تعيين مسؤول لوظيفة").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true)).addStringOption(o => o.setName("job").setDescription("اسم الوظيفة").setRequired(true)).addUserOption(o => o.setName("user").setDescription("المسؤول").setRequired(true)))
     .addSubcommand(sc => sc.setName("list").setDescription("عرض القطاعات والوظائف والرتب")),
-  new SlashCommandBuilder().setName("town").setDescription("أنظمة LIGHTING TOWN الإضافية")
+  new SlashCommandBuilder().setName("town").setDescription("أنظمة NIGHT CITY RP الإضافية")
     .addSubcommand(sc => sc.setName("status").setDescription("عرض حالة السيرفر"))
     .addSubcommand(sc => sc.setName("status-set").setDescription("تحديث حالة السيرفر").addStringOption(o => o.setName("text").setDescription("الحالة الجديدة").setRequired(true).setMaxLength(180)))
     .addSubcommand(sc => sc.setName("trip-start").setDescription("بدء رحلة").addStringOption(o => o.setName("owner").setDescription("صاحب الرحلة").setRequired(true).setMaxLength(80)).addStringOption(o => o.setName("time").setDescription("وقت الرحلة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("assistant").setDescription("مساعد الرحلة").setMaxLength(80)).addStringOption(o => o.setName("news").setDescription("أخبار الرحلة").setMaxLength(500)))
@@ -544,7 +545,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("shop-add").setDescription("إضافة منتج للمتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("price").setDescription("السعر").setRequired(true).setMinValue(1)).addIntegerOption(o => o.setName("stock").setDescription("المخزون").setRequired(true).setMinValue(0).setMaxValue(9999)))
     .addSubcommand(sc => sc.setName("shop-list").setDescription("عرض منتجات المتجر"))
     .addSubcommand(sc => sc.setName("shop-buy").setDescription("شراء منتج من المتجر").addStringOption(o => o.setName("item").setDescription("اسم المنتج").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("quantity").setDescription("الكمية").setRequired(true).setMinValue(1).setMaxValue(99)))
-    .addSubcommand(sc => sc.setName("social").setDescription("منصة LIGHTING TOWN الاجتماعية").addStringOption(o => o.setName("action").setDescription("العملية").setRequired(true).addChoices({name:"نشر منشور",value:"post"},{name:"عرض المنشورات",value:"feed"})).addStringOption(o => o.setName("text").setDescription("محتوى المنشور").setMaxLength(500)))
+    .addSubcommand(sc => sc.setName("social").setDescription("منصة NIGHT CITY RP الاجتماعية").addStringOption(o => o.setName("action").setDescription("العملية").setRequired(true).addChoices({name:"نشر منشور",value:"post"},{name:"عرض المنشورات",value:"feed"})).addStringOption(o => o.setName("text").setDescription("محتوى المنشور").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("darkchat").setDescription("تطبيق Dark Chat التمثيلي").addStringOption(o => o.setName("action").setDescription("العملية").setRequired(true).addChoices({name:"نشر مجهول",value:"post"},{name:"عرض الرسائل",value:"feed"})).addStringOption(o => o.setName("text").setDescription("محتوى الرسالة").setMaxLength(400))),
 
 
@@ -567,7 +568,7 @@ const commands = [
     .addSubcommand(sc => sc.setName("recipe-list").setDescription("عرض وصفات التصنيع"))
     .addSubcommand(sc => sc.setName("produce").setDescription("تصنيع دفعة من وصفة").addStringOption(o => o.setName("recipe").setDescription("اسم الوصفة").setRequired(true).setMaxLength(60)).addIntegerOption(o => o.setName("batches").setDescription("عدد الدفعات").setRequired(true).setMinValue(1).setMaxValue(50)))
     .addSubcommand(sc => sc.setName("collect").setDescription("استلام المنتجات المصنّعة").addStringOption(o => o.setName("recipe").setDescription("اسم الوصفة").setRequired(true).setMaxLength(60))),
-  new SlashCommandBuilder().setName("employment").setDescription("نظام التوظيف بين قطاعات LIGHTING TOWN")
+  new SlashCommandBuilder().setName("employment").setDescription("نظام التوظيف بين قطاعات NIGHT CITY RP")
     .addSubcommand(sc => sc.setName("apply").setDescription("تقديم طلب توظيف").addStringOption(o => o.setName("sector").setDescription("اسم القطاع").setRequired(true).setMaxLength(40)).addStringOption(o => o.setName("job").setDescription("الوظيفة").setRequired(true).setMaxLength(60)).addStringOption(o => o.setName("note").setDescription("نبذة عن طلبك").setMaxLength(500)))
     .addSubcommand(sc => sc.setName("list").setDescription("عرض طلبات التوظيف"))
     .addSubcommand(sc => sc.setName("review").setDescription("قبول أو رفض طلب توظيف").addStringOption(o => o.setName("id").setDescription("رقم الطلب").setRequired(true)).addStringOption(o => o.setName("decision").setDescription("قرار الطلب").setRequired(true).addChoices({name:"قبول",value:"approved"},{name:"رفض",value:"rejected"}))),
@@ -593,7 +594,7 @@ async function registerCommands() {
 }
 
 client.once("ready", async () => {
-  console.log("LIGHTING TOWN BOT online: " + client.user.tag);
+  console.log("NIGHT CITY RP BOT online: " + client.user.tag);
   try {
     const firstGuild = GUILD_ID || client.guilds.cache.first()?.id;
     if (firstGuild) await loadCloudDatabase(firstGuild);
@@ -631,7 +632,7 @@ client.on("interactionCreate", async i => {
             await review.send({ embeds: [makeEmbed("طلب هوية جديد", "**العضو:** " + i.user + "\n**رقم الهوية:** " + identity.id +
               "\n**الاسم:** " + identity.name + "\n**العمر:** " + identity.age + "\n**المدينة:** " + identity.city + "\n**الجنس:** " + identity.gender)], components: [row] });
           }
-          await i.user.send("تم استلام طلب هويتك في LIGHTING TOWN. رقم الهوية: **" + identity.id + "**. الحالة: بانتظار الاعتماد.").catch(() => {});
+          await i.user.send("تم استلام طلب هويتك في NIGHT CITY RP. رقم الهوية: **" + identity.id + "**. الحالة: بانتظار الاعتماد.").catch(() => {});
           return i.reply({ content: "تم إرسال طلب الهوية للإدارة. رقمها: **" + identity.id + "**", ephemeral: true });
         }
         if (action === "list") {
@@ -672,7 +673,7 @@ client.on("interactionCreate", async i => {
         }
         if (action === "balance") {
           const account = await ensureBankAccount(i.guild.id, i.user.id);
-          return i.reply({ embeds: [makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب العام:** " + account.account_id + "\n**الرصيد:** " + Number(account.balance).toLocaleString("en-US"))], ephemeral: true });
+          return i.reply({ embeds: [makeEmbed("حساب NIGHT CITY RP BANK", "**صاحب الحساب:** " + i.user + "\n**رقم الحساب العام:** " + account.account_id + "\n**الرصيد:** " + Number(account.balance).toLocaleString("en-US"))], ephemeral: true });
         }
         if (action === "statement") {
           const rows = await supabaseRequest("bank_balances?guild_id=eq." + i.guild.id + "&user_id=eq." + i.user.id + "&select=account_id,balance,created_at,updated_at");
@@ -694,7 +695,7 @@ client.on("interactionCreate", async i => {
               Number(entry.amount).toLocaleString("en-US") + " — " +
               new Date(entry.created_at).toLocaleString("ar-SA");
           }).join("\n") : "لا توجد حركات مالية مسجلة حتى الآن.";
-          return i.reply({ embeds: [makeEmbed("كشف حساب LIGHTING TOWN BANK",
+          return i.reply({ embeds: [makeEmbed("كشف حساب NIGHT CITY RP BANK",
             "**صاحب الحساب:** " + i.user + "\n**رقم الحساب:** " + account.account_id +
             "\n**الرصيد الحالي:** " + Number(account.balance).toLocaleString("en-US") +
             "\n**تاريخ فتح الحساب:** " + created + "\n**آخر تحديث للرصيد:** " + updated +
@@ -737,8 +738,8 @@ client.on("interactionCreate", async i => {
           const sectorRoles = (sector.ranks || []).map(n => rankRole(i.guild, n)).filter(Boolean);
           if (wanted && wanted.position >= i.guild.members.me.roles.highest.position) return "رتبة البوت يجب أن تكون أعلى من رتبة العسكري.";
           const remove = sectorRoles.filter(r => member.roles.cache.has(r.id) && r.id !== wanted?.id);
-          if (remove.length) await member.roles.remove(remove, "LIGHTING TOWN military rank update");
-          if (wanted && !member.roles.cache.has(wanted.id)) await member.roles.add(wanted, "LIGHTING TOWN military rank update");
+          if (remove.length) await member.roles.remove(remove, "NIGHT CITY RP military rank update");
+          if (wanted && !member.roles.cache.has(wanted.id)) await member.roles.add(wanted, "NIGHT CITY RP military rank update");
           return wanted ? null : "تم تحديث السجل، لكن لم توجد رتبة Discord مطابقة للاسم؛ أنشئها عبر /military role-create.";
         };
         const formatHours = ms => {
@@ -903,7 +904,7 @@ client.on("interactionCreate", async i => {
             if (guildMember) {
               const roles = (sectorFor(record.sector)?.ranks || []).map(n => rankRole(i.guild,n)).filter(r => r && guildMember.roles.cache.has(r.id));
               if (roles.some(r => r.position >= i.guild.members.me.roles.highest.position)) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتب العسكري لإزالتها.", ephemeral: true });
-              if (roles.length) await guildMember.roles.remove(roles, "LIGHTING TOWN military removal");
+              if (roles.length) await guildMember.roles.remove(roles, "NIGHT CITY RP military removal");
             }
             record.status = "مفصول"; record.removedBy = i.user.id; record.removedAt = new Date().toISOString();
             if (record.duty?.activeSince) {
@@ -949,7 +950,7 @@ client.on("interactionCreate", async i => {
           if (!role) return i.reply({ content: "أنشئ رتبة Discord أولًا باستخدام /military role-create.", ephemeral: true });
           if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة القطاع.", ephemeral: true });
           if (action === "role-assign") await syncRankRole(guildMember, name, rank);
-          else await guildMember.roles.remove(role, "LIGHTING TOWN military rank removal");
+          else await guildMember.roles.remove(role, "NIGHT CITY RP military rank removal");
           saveDatabase();
           return i.reply({ content: action === "role-assign" ? "تم منح رتبة **" + rank + "** إلى " + target + "." : "تمت إزالة رتبة **" + rank + "** من " + target + ".", ephemeral: true });
         }
@@ -975,7 +976,7 @@ client.on("interactionCreate", async i => {
         rp.trips ||= {}; rp.inventories ||= {}; rp.storage ||= {}; rp.cars ||= {}; rp.shop ||= {}; rp.phones ||= {};
         const denyUnsafe = value => /\b(gun|weapon|firearm|drug|cannabis|cocaine|heroin|ammo|explosive)\b|سلاح|أسلحة|مخدر|حشيش|ذخيرة|متفجر/i.test(value);
         const member = action.startsWith("inventory") ? (i.options.getUser("member") || i.user) : i.options.getUser("member");
-        if (action === "status") return i.reply({ embeds: [makeEmbed("حالة سيرفر LIGHTING TOWN", rp.serverStatus || "متاح")], ephemeral: true });
+        if (action === "status") return i.reply({ embeds: [makeEmbed("حالة سيرفر NIGHT CITY RP", rp.serverStatus || "متاح")], ephemeral: true });
         if (action === "status-set") {
           if (!isAdmin(i)) return i.reply({ content: "تحديث حالة السيرفر للإدارة فقط.", ephemeral: true });
           rp.serverStatus = i.options.getString("text", true).trim(); saveDatabase();
@@ -986,7 +987,7 @@ client.on("interactionCreate", async i => {
           if (rp.trips[i.guild.id]?.active) return i.reply({ content: "توجد رحلة نشطة بالفعل. أنهها أولًا.", ephemeral: true });
           rp.trips[i.guild.id] = { active: true, owner: i.options.getString("owner", true), assistant: i.options.getString("assistant") || "غير محدد", time: i.options.getString("time", true), news: i.options.getString("news") || "لا توجد أخبار", startedBy: i.user.id, startedAt: new Date().toISOString() };
           saveDatabase();
-          return i.reply({ embeds: [makeEmbed("╭・✈️・رحلات LIGHTING TOWN・╮", "**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\n**الوقت:** " + rp.trips[i.guild.id].time + "\n**أخبار الرحلة:** " + rp.trips[i.guild.id].news)] });
+          return i.reply({ embeds: [makeEmbed("╭・✈️・رحلات NIGHT CITY RP・╮", "**صاحب الرحلة:** " + rp.trips[i.guild.id].owner + "\n**المساعد:** " + rp.trips[i.guild.id].assistant + "\n**الوقت:** " + rp.trips[i.guild.id].time + "\n**أخبار الرحلة:** " + rp.trips[i.guild.id].news)] });
         }
         if (action === "trip-hurricane") {
           if (!isAdmin(i)) return i.reply({ content: "تجديد الرحلات للإدارة فقط.", ephemeral: true });
@@ -1067,7 +1068,7 @@ client.on("interactionCreate", async i => {
         if (action === "phone-message") {
           const target = i.options.getUser("member", true), body = i.options.getString("text", true).trim();
           if (target.bot || target.id === i.user.id) return i.reply({ content: "اختر عضوًا آخر لاستلام الرسالة.", ephemeral: true });
-          await target.send({ embeds: [makeEmbed("رسالة جوال LIGHTING TOWN", "**من:** " + i.user.username + "\n\n" + body)] }).catch(() => null);
+          await target.send({ embeds: [makeEmbed("رسالة جوال NIGHT CITY RP", "**من:** " + i.user.username + "\n\n" + body)] }).catch(() => null);
           return i.reply({ content: "إذا كانت الرسائل الخاصة متاحة لدى المستلم، فقد أُرسلت إليه.", ephemeral: true });
         }
         if (action === "car-add") {
@@ -1091,7 +1092,7 @@ client.on("interactionCreate", async i => {
         }
         if (action === "shop-list") {
           const rows = Object.entries(rp.shop);
-          return i.reply({ embeds: [makeEmbed("متجر LIGHTING TOWN", rows.length ? rows.map(([name,x]) => "• " + name + " — السعر: " + x.price + " — المتوفر: " + x.stock).join("\n") : "لا توجد منتجات حاليًا.")], ephemeral: true });
+          return i.reply({ embeds: [makeEmbed("متجر NIGHT CITY RP", rows.length ? rows.map(([name,x]) => "• " + name + " — السعر: " + x.price + " — المتوفر: " + x.stock).join("\n") : "لا توجد منتجات حاليًا.")], ephemeral: true });
         }
         if (action === "shop-buy") {
           const item = i.options.getString("item", true).trim(), quantity = i.options.getInteger("quantity", true), product = rp.shop[item];
@@ -1120,7 +1121,7 @@ client.on("interactionCreate", async i => {
         const feed = action === "social" ? rp.socialFeed : rp.darkChatFeed;
         const posts = feed.slice(-10).reverse();
         const body = posts.length ? posts.map((x,n) => (n+1) + ". " + (action === "social" ? "<@" + x.userId + ">" : "**مجهول**") + ": " + x.text).join("\n\n") : "لا توجد منشورات حاليًا.";
-        return i.reply({ embeds: [makeEmbed(action === "social" ? "منصة LIGHTING TOWN" : "Dark Chat", body)], ephemeral: true });
+        return i.reply({ embeds: [makeEmbed(action === "social" ? "منصة NIGHT CITY RP" : "Dark Chat", body)], ephemeral: true });
       }
       }
 
@@ -1150,7 +1151,7 @@ client.on("interactionCreate", async i => {
         if (action === "recipe-list") {
           const recipes = Object.values(manufacturing.recipes);
           const body = recipes.length ? recipes.map(x => "**" + x.name + "**\nالمادة: " + x.material + " × " + x.materialQuantity + "\nالناتج: " + x.output + " × " + x.outputQuantity).join("\n\n") : "لا توجد وصفات تصنيع بعد.";
-          return i.reply({ embeds: [makeEmbed("وصفات تصنيع LIGHTING TOWN", body)], ephemeral: true });
+          return i.reply({ embeds: [makeEmbed("وصفات تصنيع NIGHT CITY RP", body)], ephemeral: true });
         }
         if (action === "produce") {
           const name = clean(i.options.getString("recipe", true));
@@ -1273,11 +1274,11 @@ client.on("interactionCreate", async i => {
           const role = await i.guild.roles.fetch(job.roleId).catch(() => null);
           if (!applicant || !role) return i.reply({ content: "تعذر منح رتبة الوظيفة؛ تأكد من وجود العضو والرتبة المرتبطة.", ephemeral: true });
           if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة الوظيفة.", ephemeral: true });
-          await applicant.roles.add(role, "LIGHTING TOWN job application approved");
+          await applicant.roles.add(role, "NIGHT CITY RP job application approved");
         }
         application.status = decision;
         application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString(); saveDatabase();
-        if (applicant) await applicant.send(decision === "approved" ? "تم قبول طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job : "تم رفض طلب توظيفك في LIGHTING TOWN: " + application.sector + " / " + application.job).catch(() => {});
+        if (applicant) await applicant.send(decision === "approved" ? "تم قبول طلب توظيفك في NIGHT CITY RP: " + application.sector + " / " + application.job : "تم رفض طلب توظيفك في NIGHT CITY RP: " + application.sector + " / " + application.job).catch(() => {});
         const logChannel = db.config?.logsChannelId ? await i.guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
         if (logChannel) await logChannel.send({ embeds: [makeEmbed("قرار طلب توظيف", "**الطلب:** " + id + "\n**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**القرار:** " + (decision === "approved" ? "قبول" : "رفض") + "\n**المراجع:** " + i.user)] }).catch(() => {});
         return i.reply({ content: "تم " + (application.status === "approved" ? "قبول" : "رفض") + " الطلب **" + id + "**.", ephemeral: true });
@@ -1310,7 +1311,7 @@ client.on("interactionCreate", async i => {
         const member = await i.guild.members.fetch(i.options.getUser("member", true).id);
         const role = i.options.getRole("role", true);
         if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من الرتبة المطلوب منحها.", ephemeral: true });
-        await member.roles.add(role, "LIGHTING TOWN activation");
+        await member.roles.add(role, "NIGHT CITY RP activation");
         await i.reply({ content: "تم تفعيل " + member + " ومنحه رتبة " + role + ".", ephemeral: true });
         return;
       }
@@ -1339,7 +1340,7 @@ client.on("interactionCreate", async i => {
           if (!(targetSector.ranks || []).includes(rankName)) return i.reply({ content: "الرتبة غير موجودة في قائمة القطاع. أضفها أولًا بأمر /military rank-add.", ephemeral: true });
           let role = i.guild.roles.cache.find(r => r.name === rankName);
           if (action === "role-create") {
-            if (!role) role = await i.guild.roles.create({ name: rankName, color: targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB), reason: "LIGHTING TOWN sector rank" });
+            if (!role) role = await i.guild.roles.create({ name: rankName, color: targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB), reason: "NIGHT CITY RP sector rank" });
             else if (role.editable) await role.setColor(targetSector.color || (targetSectorName === "CIA" ? 0x111111 : 0x3498DB));
             if (targetSectorName === "CIA" && rankName === targetSector.ranks[0]) {
               db.sectors ||= {};
@@ -1355,10 +1356,10 @@ client.on("interactionCreate", async i => {
           if (!role) return i.reply({ content: "أنشئ رتبة Discord أولًا باستخدام /military role-create.", ephemeral: true });
           if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة القطاع.", ephemeral: true });
           if (action === "role-assign") {
-            await member.roles.add(role, "LIGHTING TOWN sector rank assignment");
+            await member.roles.add(role, "NIGHT CITY RP sector rank assignment");
             return i.reply({ content: "تم منح " + member + " رتبة **" + role.name + "**.", ephemeral: true });
           }
-          await member.roles.remove(role, "LIGHTING TOWN sector rank removal");
+          await member.roles.remove(role, "NIGHT CITY RP sector rank removal");
           return i.reply({ content: "تمت إزالة رتبة **" + role.name + "** من " + member + ".", ephemeral: true });
         }
         if (action === "rank-add") {
@@ -1435,7 +1436,7 @@ client.on("interactionCreate", async i => {
         const image = i.options.getString("image");
         const hex = colorInput.replace(/^#/, "");
         if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return i.reply({ content: "اللون غير صحيح. استخدم HEX مثل #C9A227.", ephemeral: true });
-        const embed = new EmbedBuilder().setColor(parseInt(hex, 16)).setTitle(title).setDescription(text).setFooter({ text: "LIGHTING TOWN" }).setTimestamp();
+        const embed = new EmbedBuilder().setColor(parseInt(hex, 16)).setTitle(title).setDescription(text).setFooter({ text: "NIGHT CITY RP" }).setTimestamp();
         if (image) {
           if (!/^https?:\/\//i.test(image)) return i.reply({ content: "رابط الصورة يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
           embed.setImage(image);
@@ -1526,6 +1527,14 @@ client.on("interactionCreate", async i => {
     }
     if (i.isButton()) {
       const id = i.customId;
+
+      if (id === "nc_full_setup") {
+        if (!isAdmin(i)) return i.reply({ content: "هذا الزر مخصص لإدارة السيرفر فقط.", ephemeral: true });
+        await i.deferReply({ ephemeral: true });
+        const result = await setupServer(i.guild);
+        await sendPanels(i.guild);
+        return i.editReply("👑 WELCOME BACK TO NIGHT CITY RP!\\n" + result + " تم تجهيز القنوات الأساسية ونشر لوحات التفعيل والشكاوى والدعم.");
+      }
 
       if (id === "lt_home") return i.update(mainControlPanel());
       if (id === "lt_bank") return i.update(bankControlPanel());
@@ -1659,7 +1668,7 @@ client.on("interactionCreate", async i => {
 
       if (id === "lt_bank_balance") {
         const account = await ensureBankAccount(i.guild.id, i.user.id);
-        return i.reply({ embeds:[makeEmbed("حساب LIGHTING TOWN BANK", "**صاحب الحساب:** "+i.user+"\\n**رقم الحساب:** "+account.account_id+"\\n**الرصيد:** "+Number(account.balance).toLocaleString("en-US"))], ephemeral:true });
+        return i.reply({ embeds:[makeEmbed("حساب NIGHT CITY RP BANK", "**صاحب الحساب:** "+i.user+"\\n**رقم الحساب:** "+account.account_id+"\\n**الرصيد:** "+Number(account.balance).toLocaleString("en-US"))], ephemeral:true });
       }
       if (id === "lt_bank_statement") {
         const rows = await supabaseRequest("bank_balances?guild_id=eq."+i.guild.id+"&user_id=eq."+i.user.id+"&select=account_id,balance,created_at,updated_at");
@@ -1700,7 +1709,7 @@ client.on("interactionCreate", async i => {
           const role = await i.guild.roles.fetch(job.roleId).catch(() => null);
           if (!applicant || !role) return i.reply({ content: "تعذر منح رتبة الوظيفة؛ تأكد من وجود العضو والرتبة المرتبطة.", ephemeral: true });
           if (role.position >= i.guild.members.me.roles.highest.position) return i.reply({ content: "رتبة البوت يجب أن تكون أعلى من رتبة الوظيفة.", ephemeral: true });
-          await applicant.roles.add(role, "LIGHTING TOWN job application approved");
+          await applicant.roles.add(role, "NIGHT CITY RP job application approved");
         }
         application.status = accepted ? "approved" : "rejected";
         application.reviewedBy = i.user.id; application.reviewedAt = new Date().toISOString();
@@ -1711,8 +1720,8 @@ client.on("interactionCreate", async i => {
           components: []
         });
         if (applicant) await applicant.send(accepted
-          ? "تم قبول طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + "."
-          : "نعتذر، تم رفض طلبك في LIGHTING TOWN لقطاع " + application.sector + " — " + application.job + ".").catch(() => {});
+          ? "تم قبول طلبك في NIGHT CITY RP لقطاع " + application.sector + " — " + application.job + "."
+          : "نعتذر، تم رفض طلبك في NIGHT CITY RP لقطاع " + application.sector + " — " + application.job + ".").catch(() => {});
         const logChannel = db.config?.logsChannelId ? await i.guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
         if (logChannel) await logChannel.send({ embeds: [makeEmbed("قرار طلب توظيف", "**الطلب:** " + application.id + "\n**المتقدم:** <@" + application.userId + ">\n**القطاع:** " + application.sector + "\n**الوظيفة:** " + application.job + "\n**القرار:** " + (accepted ? "قبول" : "رفض") + "\n**المراجع:** " + i.user)] }).catch(() => {});
         return;
@@ -1760,7 +1769,7 @@ client.on("interactionCreate", async i => {
         await supabaseRequest("identities?id=eq." + encodeURIComponent(identityId) + "&guild_id=eq." + i.guild.id, "PATCH", { status: accepted ? "approved" : "rejected" }, "return=minimal");
         await i.update({ embeds: [makeEmbed(accepted ? "تم اعتماد الهوية" : "تم رفض الهوية", "**الهوية:** " + identity.id + "\n**الاسم:** " + identity.name + "\n**العضو:** <@" + identity.user_id + ">\n**بواسطة:** " + i.user)], components: [] });
         const member = await i.guild.members.fetch(identity.user_id).catch(() => null);
-        if (member) await member.send(accepted ? "تم اعتماد هويتك في LIGHTING TOWN: " + identity.id : "تم رفض طلب هويتك في LIGHTING TOWN: " + identity.id).catch(() => {});
+        if (member) await member.send(accepted ? "تم اعتماد هويتك في NIGHT CITY RP: " + identity.id : "تم رفض طلب هويتك في NIGHT CITY RP: " + identity.id).catch(() => {});
         return;
       }
       if (id.startsWith("activation_accept_") || id.startsWith("activation_reject_")) {
@@ -1770,7 +1779,7 @@ client.on("interactionCreate", async i => {
         if (!member) return i.reply({ content: "تعذر العثور على العضو.", ephemeral: true });
         if (accepted && db.config.memberRoleId) await member.roles.add(db.config.memberRoleId);
         await i.update({ embeds: [makeEmbed(accepted ? "تم قبول التفعيل" : "تم رفض التفعيل", "العضو: <@" + userId + ">\nبواسطة: <@" + i.user.id + ">")], components: [] });
-        await member.send(accepted ? "تم قبول طلب تفعيلك في LIGHTING TOWN." : "نعتذر، تم رفض طلب تفعيلك في LIGHTING TOWN.").catch(() => {});
+        await member.send(accepted ? "تم قبول طلب تفعيلك في NIGHT CITY RP." : "نعتذر، تم رفض طلب تفعيلك في NIGHT CITY RP.").catch(() => {});
         return;
       }
     }
@@ -1812,7 +1821,7 @@ client.on("interactionCreate", async i => {
         await supabaseRequest("identities","POST",identity,"return=minimal");
         const review=db.config.reviewChannelId?await i.guild.channels.fetch(db.config.reviewChannelId).catch(()=>null):null;
         if(review){const row=new ActionRowBuilder().addComponents(button("identity_accept_"+identity.id,"اعتماد الهوية",ButtonStyle.Success),button("identity_reject_"+identity.id,"رفض الهوية",ButtonStyle.Danger));await review.send({embeds:[makeEmbed("طلب هوية جديد","**العضو:** "+i.user+"\n**رقم الهوية:** "+identity.id+"\n**الاسم:** "+name+"\n**العمر:** "+age+"\n**المدينة:** "+city+"\n**الجنس:** "+gender)],components:[row]});}
-        await i.user.send("تم استلام طلب هويتك في LIGHTING TOWN. رقم الهوية: **"+identity.id+"**. الحالة: بانتظار الاعتماد.").catch(()=>{});
+        await i.user.send("تم استلام طلب هويتك في NIGHT CITY RP. رقم الهوية: **"+identity.id+"**. الحالة: بانتظار الاعتماد.").catch(()=>{});
         return i.editReply("تم إرسال طلب الهوية للإدارة. رقمها: **"+identity.id+"**.");
       }
       if (i.customId === "lt_identity_delete_modal") {
@@ -1836,7 +1845,7 @@ client.on("interactionCreate", async i => {
         if(hurricane&&previous?.active){previous.active=false;previous.endedAt=new Date().toISOString();}
         const trip={active:true,owner:i.fields.getTextInputValue("owner").trim(),assistant:i.fields.getTextInputValue("assistant").trim()||"غير محدد",time:i.fields.getTextInputValue("time").trim(),news:i.fields.getTextInputValue("news").trim()||"لا توجد أخبار",startedBy:i.user.id,startedAt:new Date().toISOString(),renewedAfterHurricane:hurricane};
         rp.trips[i.guild.id]=trip;saveDatabase();
-        return i.reply({embeds:[makeEmbed(hurricane?"🌪️ تم تجديد الرحلة":"╭・✈️・رحلات LIGHTING TOWN・╮","**صاحب الرحلة:** "+trip.owner+"\n**المساعد:** "+trip.assistant+"\n**الوقت:** "+trip.time+"\n**أخبار الرحلة:** "+trip.news,0xC9A227)]});
+        return i.reply({embeds:[makeEmbed(hurricane?"🌪️ تم تجديد الرحلة":"╭・✈️・رحلات NIGHT CITY RP・╮","**صاحب الرحلة:** "+trip.owner+"\n**المساعد:** "+trip.assistant+"\n**الوقت:** "+trip.time+"\n**أخبار الرحلة:** "+trip.news,0xC9A227)]});
       }
       if (["lt_cia_budget_add_modal","lt_cia_budget_spend_modal"].includes(i.customId)) {
         if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
@@ -2041,7 +2050,7 @@ client.on("messageCreate", async message => {
     const role = await message.guild.roles.fetch(match[2]);
     if (!role) return message.reply("لم يتم العثور على الرتبة.");
     if (role.position >= message.guild.members.me.roles.highest.position) return message.reply("رتبة البوت يجب أن تكون أعلى من الرتبة المطلوبة.");
-    await member.roles.add(role, "LIGHTING TOWN -تفعيل");
+    await member.roles.add(role, "NIGHT CITY RP -تفعيل");
     await message.reply("تم تفعيل " + member + " ومنحه رتبة " + role + ".");
     saveDatabase();
   } catch (error) {
