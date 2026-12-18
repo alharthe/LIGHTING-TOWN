@@ -238,6 +238,24 @@ async function setupServer(guild) {
   const logs = await getTextChannel(guild, "سجل-الإدارة", ac, priv);
   const laws = await getTextChannel(guild, "القوانين", pc, pub);
   const applications = await getTextChannel(guild, "طلبات-القطاعات", ac, priv);
+  // NIGHT CITY RP: additional public and staff workspaces, created idempotently.
+  const city = await getCategory(guild, "المدينة・NIGHT CITY", pub);
+  const services = await getCategory(guild, "الخدمات・NIGHT CITY", pub);
+  const sectors = await getCategory(guild, "القطاعات・NIGHT CITY", priv);
+  const welcome = await getTextChannel(guild, "الترحيب", city, pub);
+  const announcements = await getTextChannel(guild, "الإعلانات", city, pub);
+  const general = await getTextChannel(guild, "الدردشة-العامة", city, pub);
+  const media = await getTextChannel(guild, "الصور-والفيديوهات", city, pub);
+  const jobs = await getTextChannel(guild, "التقديم-للوظائف", services, pub);
+  const identities = await getTextChannel(guild, "الهويات", services, pub);
+  const bank = await getTextChannel(guild, "البنك", services, pub);
+  const sectorNews = await getTextChannel(guild, "إعلانات-القطاعات", sectors, priv);
+  const sectorRoster = await getTextChannel(guild, "سجلات-الأفراد", sectors, priv);
+  for (const [name, color] of [
+    ["مالك المدينة", 0xD4AF37], ["نائب المالك", 0xB8860B],
+    ["الإدارة العليا", 0xA93226], ["إدارة المدينة", 0x922B21],
+    ["مسؤول القطاعات", 0x34495E], ["المواطن", 0xC9A227]
+  ]) await getRole(guild, name, color);
   const ciaRanks = db.military?.sectors?.CIA?.ranks || [];
   let recruitRole = null;
   for (const rank of ciaRanks) {
@@ -255,7 +273,10 @@ async function setupServer(guild) {
   db.config = { ...db.config, memberRoleId: member.id, staffRoleId: staff.id, adminRoleId: admin.id,
     complaintCategoryId: cc.id, ticketCategoryId: tc.id, activationChannelId: activation.id,
     complaintsChannelId: complaints.id, supportChannelId: support.id, reviewChannelId: review.id,
-    applicationsChannelId: applications.id, logsChannelId: logs.id, lawsChannelId: laws.id };
+    applicationsChannelId: applications.id, logsChannelId: logs.id, lawsChannelId: laws.id,
+    welcomeChannelId: welcome.id, announcementsChannelId: announcements.id, generalChannelId: general.id,
+    mediaChannelId: media.id, jobsChannelId: jobs.id, identitiesChannelId: identities.id,
+    bankChannelId: bank.id, sectorNewsChannelId: sectorNews.id, sectorRosterChannelId: sectorRoster.id };
   saveDatabase();
   return "تم إعداد أقسام وقنوات NIGHT CITY RP.";
 }
@@ -2057,6 +2078,15 @@ client.on("messageCreate", async message => {
     console.error("Prefix activation failed:", error);
     await message.reply("تعذر تنفيذ التفعيل. تحقق من صلاحيات البوت وترتيب الرتب.");
   }
+});
+
+client.on("guildMemberAdd", async member => {
+  try {
+    const channelId = db.config?.welcomeChannelId;
+    const channel = channelId ? await member.guild.channels.fetch(channelId).catch(() => null) : null;
+    if (!channel) return;
+    await channel.send({ embeds: [makeEmbed("👑 WELCOME TO NIGHT CITY RP", "ياهلا فيك " + member + "!\\nنورت مدينتك، اقرأ القوانين وابدأ رحلتك في NIGHT CITY RP.", 0xC9A227)] });
+  } catch (error) { console.error("Welcome message failed:", error); }
 });
 
 client.login(TOKEN);
