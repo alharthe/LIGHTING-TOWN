@@ -1,6 +1,6 @@
-# LIGHTING TOWN BOT
+# NIGHT CITY RP BOT
 
-Discord.js v14 bot for the LIGHTING TOWN roleplay server.
+Discord.js v14 bot for the NIGHT CITY RP roleplay server.
 
 ## Deploy on Railway
 
