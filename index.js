@@ -13,7 +13,7 @@ let STATE_GUILD_ID = GUILD_ID;
 let cloudSaveQueue = Promise.resolve();
 if (!TOKEN) throw new Error("Missing DISCORD_TOKEN.");
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages] });
 const DB_FILE = "./database.json";
 const DEFAULT_LAWS = [
   { name: "التعريفات العامة", description: "التعريفات والمصطلحات المعتمدة في NIGHT CITY RP.", laws: [
@@ -513,6 +513,9 @@ function ciaSectionPanel(section) {
 
 const commands = [
   new SlashCommandBuilder().setName("panel").setDescription("فتح لوحة أنظمة NIGHT CITY RP التفاعلية"),
+  new SlashCommandBuilder().setName("activate").setDescription("تفعيل عضو ومنحه رتبة").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addUserOption(o => o.setName("member").setDescription("العضو المطلوب تفعيله").setRequired(true))
+    .addRoleOption(o => o.setName("role").setDescription("الرتبة التي ستُمنح").setRequired(true)),
   new SlashCommandBuilder().setName("setup").setDescription("إعداد أنظمة NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("panels").setDescription("إرسال لوحات الخدمات").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName("laws").setDescription("لوحة إدارة قوانين NIGHT CITY RP").setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
@@ -691,6 +694,14 @@ client.once("ready", async () => {
 client.on("interactionCreate", async i => {
   try {
     if (i.isChatInputCommand()) {
+      if (i.commandName === "activate") {
+        const target = i.options.getMember("member", true);
+        const role = i.options.getRole("role", true);
+        if (!role.editable || role.position >= i.guild.members.me.roles.highest.position)
+          return i.reply({ content: "ارفع رتبة البوت فوق الرتبة المطلوبة وتأكد أن لديه صلاحية إدارة الرتب.", ephemeral: true });
+        await target.roles.add(role, "NIGHT CITY RP member activation");
+        return i.reply({ content: "تم تفعيل " + target + " ومنحه رتبة " + role + ".", ephemeral: true });
+      }
       if (i.commandName === "panel" || i.commandName === "send-message") return i.reply({ ...mainControlPanel(), ephemeral: false });
 
       if (i.commandName === "identity") {
@@ -2138,25 +2149,6 @@ client.on("interactionCreate", async i => {
       else if (i.replied) await i.followUp(msg).catch(() => {});
       else await i.reply(msg).catch(() => {});
     }
-  }
-});
-
-client.on("messageCreate", async message => {
-  if (!message.guild || message.author.bot || !message.content.startsWith("-تفعيل")) return;
-  if (!message.member.permissions.has(PermissionFlagsBits.Administrator)) return message.reply("هذا الأمر للإدارة فقط.");
-  const match = message.content.trim().match(/^-تفعيل\s+<@!?(\d+)>\s+<@&(\d+)>$/);
-  if (!match) return message.reply("الاستخدام الصحيح: -تفعيل @العضو @الرتبة");
-  try {
-    const member = await message.guild.members.fetch(match[1]);
-    const role = await message.guild.roles.fetch(match[2]);
-    if (!role) return message.reply("لم يتم العثور على الرتبة.");
-    if (role.position >= message.guild.members.me.roles.highest.position) return message.reply("رتبة البوت يجب أن تكون أعلى من الرتبة المطلوبة.");
-    await member.roles.add(role, "NIGHT CITY RP -تفعيل");
-    await message.reply("تم تفعيل " + member + " ومنحه رتبة " + role + ".");
-    saveDatabase();
-  } catch (error) {
-    console.error("Prefix activation failed:", error);
-    await message.reply("تعذر تنفيذ التفعيل. تحقق من صلاحيات البوت وترتيب الرتب.");
   }
 });
 
