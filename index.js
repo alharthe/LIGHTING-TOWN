@@ -198,6 +198,7 @@ function makeModal(id, title, fields) {
 async function getRole(guild, name, color) {
   let r = guild.roles.cache.find(x => x.name === name);
   if (!r) r = await guild.roles.create({ name, color, reason: "NIGHT CITY RP setup" });
+  else if (r.editable && color && r.color !== color) await r.setColor(color).catch(() => null);
   return r;
 }
 async function getCategory(guild, name, overwrites) {
@@ -253,7 +254,7 @@ async function setupServer(guild) {
   const sectors = await getCategory(guild, "القطاعات・NIGHT CITY", priv);
   const welcome = await getTextChannel(guild, "الترحيب", city, pub);
   const announcements = await getTextChannel(guild, "الإعلانات", city, pub);
-  const general = await getTextChannel(guild, "الدردشة-العامة", city, pub);
+  const general = await getTextChannel(guild, "الدردشة-العامة", city, chat);
   const media = await getTextChannel(guild, "الصور-والفيديوهات", city, chat);
   const jobs = await getTextChannel(guild, "التقديم-للوظائف", services, pub);
   const rules = await getTextChannel(guild, "القوانين-والأنظمة", city, pub);
@@ -508,7 +509,15 @@ const commands = [
     .addStringOption(o => o.setName("title").setDescription("عنوان الرسالة").setRequired(true).setMaxLength(256))
     .addStringOption(o => o.setName("text").setDescription("نص الرسالة").setRequired(true).setMaxLength(4000))
     .addStringOption(o => o.setName("color").setDescription("لون الشريط بصيغة HEX مثل #C9A227"))
-    .addStringOption(o => o.setName("image").setDescription("رابط صورة اختياري").setMaxLength(500)),
+    .addStringOption(o => o.setName("image").setDescription("رابط صورة اختياري").setMaxLength(500))
+    .addStringOption(o => o.setName("video").setDescription("رابط فيديو اختياري").setMaxLength(500)),
+  new SlashCommandBuilder().setName("emoji-create").setDescription("إضافة إيموجي مخصص للسيرفر من صورة").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuildExpressions)
+    .addStringOption(o => o.setName("name").setDescription("اسم الإيموجي بالإنجليزية").setRequired(true).setMaxLength(32))
+    .addAttachmentOption(o => o.setName("image").setDescription("ملف PNG أو JPG أو GIF").setRequired(true)),
+  new SlashCommandBuilder().setName("sticker-create").setDescription("إضافة ملصق مخصص للسيرفر من صورة").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuildExpressions)
+    .addStringOption(o => o.setName("name").setDescription("اسم الملصق").setRequired(true).setMaxLength(30))
+    .addStringOption(o => o.setName("description").setDescription("وصف الملصق").setRequired(true).setMaxLength(100))
+    .addAttachmentOption(o => o.setName("image").setDescription("ملف صورة ملائم لمتطلبات ملصقات Discord").setRequired(true)),
   new SlashCommandBuilder().setName("identity").setDescription("نظام الهويات")
     .addSubcommand(sc => sc.setName("create").setDescription("إنشاء هوية جديدة")
       .addStringOption(o => o.setName("name").setDescription("اسم الشخصية").setRequired(true).setMaxLength(60))
@@ -1496,6 +1505,7 @@ client.on("interactionCreate", async i => {
         const text = i.options.getString("text", true);
         const colorInput = i.options.getString("color") || "#C9A227";
         const image = i.options.getString("image");
+        const video = i.options.getString("video");
         const hex = colorInput.replace(/^#/, "");
         if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return i.reply({ content: "اللون غير صحيح. استخدم HEX مثل #C9A227.", ephemeral: true });
         const embed = new EmbedBuilder().setColor(parseInt(hex, 16)).setTitle(title).setDescription(text).setFooter({ text: "NIGHT CITY RP" }).setTimestamp();
@@ -1503,8 +1513,24 @@ client.on("interactionCreate", async i => {
           if (!/^https?:\/\//i.test(image)) return i.reply({ content: "رابط الصورة يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
           embed.setImage(image);
         }
-        await channel.send({ embeds: [embed] });
+        if (video && !/^https?:\/\//i.test(video)) return i.reply({ content: "رابط الفيديو يجب أن يبدأ بـ https:// أو http://", ephemeral: true });
+        await channel.send({ content: video ? "🎬 " + video : undefined, embeds: [embed] });
         return i.reply({ content: "تم إرسال الرسالة إلى " + channel + ".", ephemeral: true });
+      }
+      if (i.commandName === "emoji-create") {
+        const name = i.options.getString("name", true).toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 32);
+        const image = i.options.getAttachment("image", true);
+        if (!/^image\/(png|jpeg|gif|webp)$/i.test(image.contentType || "")) return i.reply({ content: "ارفع صورة PNG أو JPG أو GIF أو WEBP.", ephemeral: true });
+        const emoji = await i.guild.emojis.create({ attachment: image.url, name, reason: "NIGHT CITY RP custom emoji" });
+        return i.reply({ content: "تم إنشاء الإيموجي " + emoji + " بنجاح.", ephemeral: true });
+      }
+      if (i.commandName === "sticker-create") {
+        const name = i.options.getString("name", true);
+        const description = i.options.getString("description", true);
+        const image = i.options.getAttachment("image", true);
+        if (!/^image\/(png|apng|gif)$/i.test(image.contentType || "")) return i.reply({ content: "ارفع صورة PNG أو APNG أو GIF متوافقة مع ملصقات Discord.", ephemeral: true });
+        const sticker = await i.guild.stickers.create({ file: image.url, name, description, tags: "✨" });
+        return i.reply({ content: "تم إنشاء الملصق **" + sticker.name + "** بنجاح.", ephemeral: true });
       }
       if (["sector", "minidress", "jobs"].includes(i.commandName) && !["apply", "applications", "review"].includes(i.options.getSubcommand())) {
         const rawAction = i.options.getSubcommand();
@@ -2123,6 +2149,8 @@ client.on("messageCreate", async message => {
 
 client.on("guildMemberAdd", async member => {
   try {
+    const memberRole = member.guild.roles.cache.find(role => role.name === "أعضاء");
+    if (memberRole) await member.roles.add(memberRole).catch(error => console.error("Member role assignment failed:", error));
     const channelId = db.config?.welcomeChannelId;
     const channel = channelId ? await member.guild.channels.fetch(channelId).catch(() => null) : null;
     if (!channel) return;
