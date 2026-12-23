@@ -2267,7 +2267,7 @@ client.on("interactionCreate", async i => {
         saveDatabase();
         return i.reply({embeds:[makeEmbed("تم تحديث ميزانية C.I.A","**العملية:** "+(spend?"مصروف":"إضافة")+"\n**المبلغ:** "+amount.toLocaleString("en-US")+"\n**الرصيد الجديد:** "+system.budgets.cia.toLocaleString("en-US")+"\n**السبب:** "+reason,0xC9A227)],ephemeral:true});
       }
-      if (i.customId === "lt_cia_vehicle_add_modal") {      if (i.customId === "lt_cia_vehicle_add_modal") {
+      if (i.customId === "lt_cia_vehicle_add_modal") {
         if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
         const name=i.fields.getTextInputValue("name").trim(),plate=i.fields.getTextInputValue("plate").trim().toUpperCase(),raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0]||null;
         if(!name||!plate) return i.reply({content:"اسم المركبة ورقم اللوحة مطلوبان.",ephemeral:true});
