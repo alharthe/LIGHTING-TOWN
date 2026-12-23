@@ -855,12 +855,22 @@ client.once("ready", async () => {
   catch (e) { console.error("Command registration failed:", e); }
   try {
     const salaryGuildId = GUILD_ID || STATE_GUILD_ID || client.guilds.cache.first()?.id;
-    const guild = salaryGuildId ? await client.guilds.fetch(salaryGuildId).catch(() => null) : null;
-    if (guild) {
-      ensureSalarySystem(guild.id);
+    if (salaryGuildId) {
+      ensureSalarySystem(salaryGuildId);
       saveDatabase();
-      setInterval(() => runSalaryScheduler(guild).catch(error => console.error("Salary scheduler error:", error.message)), 60 * 1000);
-      await runSalaryScheduler(guild);
+      console.log("Salary system initialized for guild:", salaryGuildId);
+      setInterval(async () => {
+        const guild = client.guilds.cache.get(salaryGuildId) ||
+          await client.guilds.fetch(salaryGuildId).catch(error => {
+            console.error("Salary guild lookup failed:", error.message);
+            return null;
+          });
+        if (guild) await runSalaryScheduler(guild);
+      }, 60 * 1000);
+      const guild = client.guilds.cache.get(salaryGuildId);
+      if (guild) await runSalaryScheduler(guild);
+    } else {
+      console.warn("Salary scheduler waiting for a configured guild.");
     }
   } catch (e) { console.error("Salary scheduler initialization failed:", e.message); }
 });
