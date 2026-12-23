@@ -235,7 +235,7 @@ async function runSalaryScheduler(guild) {
   if (!guild || salarySchedulerBusy || !SUPABASE_URL || !SUPABASE_SECRET_KEY) return;
   const system = ensureSalarySystem(guild.id);
   const configured = SALARY_GROUPS.filter(group => (system.groups[group.key]?.roleIds || []).length);
-  if (!configured.length) return;
+  if (configured.length !== SALARY_GROUPS.length) return;
   let dueAt = system.nextRunAt ? Date.parse(system.nextRunAt) : NaN;
   if (!Number.isFinite(dueAt)) {
     system.nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
@@ -1878,9 +1878,9 @@ client.on("interactionCreate", async i => {
       if (!group) return i.reply({ content: "المجموعة غير معروفة.", ephemeral: true });
       const system = ensureSalarySystem(i.guild.id);
       system.groups[key].roleIds = Array.from(i.roles.keys()).filter(id => id !== i.guild.roles.everyone.id);
-      if (!system.nextRunAt && SALARY_GROUPS.some(x => (system.groups[x.key]?.roleIds || []).length)) {
-        system.nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
-      }
+      const allGroupsLinked = SALARY_GROUPS.every(x => (system.groups[x.key]?.roleIds || []).length > 0);
+      if (allGroupsLinked && !system.nextRunAt) system.nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
+      if (!allGroupsLinked) system.nextRunAt = null;
       saveDatabase();
       return i.update(salaryPanelPayload(i.guild.id));
     }
