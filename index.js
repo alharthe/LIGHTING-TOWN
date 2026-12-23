@@ -1,6 +1,6 @@
 const {
   Client, GatewayIntentBits, ChannelType, SlashCommandBuilder, REST, Routes,
-  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
+  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits
 } = require("discord.js");
 const fs = require("node:fs");
@@ -174,6 +174,124 @@ async function ensureBankAccount(guildId, userId) {
   }
   return rows[0];
 }
+
+const SALARY_GROUPS = [
+  { key: "police", label: "الشرطة", kind: "ranked" },
+  { key: "interior", label: "وزارة الداخلية", kind: "ranked" },
+  { key: "cia", label: "C.I.A", kind: "ranked" },
+  { key: "gang1", label: "العصابة الأولى", kind: "gang" },
+  { key: "gang2", label: "العصابة الثانية", kind: "gang" },
+  { key: "gang3", label: "العصابة الثالثة", kind: "gang" }
+];
+const SALARY_TOP_AMOUNT = 5000000;
+const SALARY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let salarySchedulerBusy = false;
+
+function ensureSalarySystem(guildId) {
+  db.salarySystem ||= { budgets: {}, groups: {}, ledger: [], nextRunAt: null, lastCycleKey: null };
+  const system = db.salarySystem;
+  system.budgets ||= {}; system.groups ||= {}; system.ledger ||= [];
+  for (const group of SALARY_GROUPS) {
+    system.groups[group.key] ||= { roleIds: [] };
+    system.groups[group.key].roleIds ||= [];
+    if (!Number.isFinite(Number(system.budgets[group.key]))) system.budgets[group.key] = 0;
+  }
+  const legacyCIA = db.ciaFinance?.[guildId] || db.ciaFinance?.default;
+  if (legacyCIA && !system.ciaBudgetMigrated) {
+    system.budgets.cia = Number(legacyCIA.balance || 0);
+    if (Array.isArray(legacyCIA.ledger)) system.ledger.push(...legacyCIA.ledger.map(x => ({ ...x, sector: "cia", migrated: true })));
+    system.ciaBudgetMigrated = true;
+  }
+  return system;
+}
+
+function salaryPanelPayload(guildId) {
+  const system = ensureSalarySystem(guildId);
+  const lines = SALARY_GROUPS.map(group => {
+    const roles = (system.groups[group.key].roleIds || []).map(id => "<@&" + id + ">").join("، ") || "لم يتم ربط رتب";
+    return "**" + group.label + "** — " + roles + "\nالميزانية: **" + Number(system.budgets[group.key] || 0).toLocaleString("en-US") + " ريال**";
+  });
+  return {
+    embeds: [makeEmbed("إعداد نظام الرواتب — NIGHT CITY RP",
+      lines.join("\n\n") +
+      "\n\n**آلية الرواتب:** كل 24 ساعة. أعلى رتبة في الشرطة والداخلية وC.I.A تبدأ بـ 5,000,000 ريال، وكل رتبة أدنى نصف السابقة. رتب العصابات الثلاث: 5,000,000 ريال لكل رتبة.\n**مهم:** لا يبدأ الصرف إلا للمجموعات التي تم ربط رتبها، ولا تُخصم ميزانية أي مجموعة إذا لم تكفِ رواتبها.",
+      0xC9A227)],
+    components: [
+      new ActionRowBuilder().addComponents(
+        button("salary_roles_police", "رتب الشرطة", ButtonStyle.Primary),
+        button("salary_roles_interior", "رتب الداخلية", ButtonStyle.Primary),
+        button("salary_roles_cia", "رتب C.I.A", ButtonStyle.Secondary)
+      ),
+      new ActionRowBuilder().addComponents(
+        button("salary_roles_gang1", "رتب العصابة 1", ButtonStyle.Secondary),
+        button("salary_roles_gang2", "رتب العصابة 2", ButtonStyle.Secondary),
+        button("salary_roles_gang3", "رتب العصابة 3", ButtonStyle.Secondary)
+      )
+    ]
+  };
+}
+
+async function runSalaryScheduler(guild) {
+  if (!guild || salarySchedulerBusy || !SUPABASE_URL || !SUPABASE_SECRET_KEY) return;
+  const system = ensureSalarySystem(guild.id);
+  const configured = SALARY_GROUPS.filter(group => (system.groups[group.key]?.roleIds || []).length);
+  if (!configured.length) return;
+  let dueAt = system.nextRunAt ? Date.parse(system.nextRunAt) : NaN;
+  if (!Number.isFinite(dueAt)) {
+    system.nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
+    saveDatabase();
+    console.log("Salary cycle scheduled after role configuration.");
+    return;
+  }
+  if (Date.now() < dueAt) return;
+
+  salarySchedulerBusy = true;
+  try {
+    await guild.members.fetch();
+    const payments = [];
+    const paidUsers = new Set();
+    for (const group of configured) {
+      const roles = (system.groups[group.key].roleIds || [])
+        .map(id => guild.roles.cache.get(id)).filter(Boolean)
+        .sort((a, b) => b.position - a.position);
+      if (!roles.length) continue;
+      for (const member of guild.members.cache.values()) {
+        if (member.user.bot || paidUsers.has(member.id)) continue;
+        const rankIndex = roles.findIndex(role => member.roles.cache.has(role.id));
+        if (rankIndex < 0) continue;
+        const amount = group.kind === "gang"
+          ? SALARY_TOP_AMOUNT
+          : Math.max(1, Math.floor(SALARY_TOP_AMOUNT / Math.pow(2, rankIndex)));
+        payments.push({ sector: group.key, user_id: member.id, amount });
+        paidUsers.add(member.id);
+      }
+    }
+    const cycleKey = new Date(dueAt).toISOString();
+    const nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
+    const result = await supabaseRequest("rpc/run_night_city_payroll", "POST", {
+      p_guild_id: guild.id, p_cycle_key: cycleKey, p_next_run_at: nextRunAt, p_payments: payments
+    });
+    await loadCloudDatabase(guild.id);
+    ensureSalarySystem(guild.id);
+    const summary = result?.result || result || {};
+    const channel = db.config?.logsChannelId ? await guild.channels.fetch(db.config.logsChannelId).catch(() => null) : null;
+    if (channel) {
+      const skipped = Array.isArray(summary.skipped_sectors) && summary.skipped_sectors.length
+        ? "\n**لم تصرف لعدم كفاية الميزانية:** " + summary.skipped_sectors.map(x => x.sector).join("، ")
+        : "";
+      await channel.send({ embeds: [makeEmbed("كشف صرف الرواتب",
+        "**المستفيدون:** " + Number(summary.paid_members || 0) +
+        "\n**إجمالي المبالغ:** " + Number(summary.paid_total || 0).toLocaleString("en-US") + " ريال" +
+        skipped + "\n**موعد الدورة التالية:** " + new Date(nextRunAt).toLocaleString("ar-SA"), 0xC9A227)] }).catch(() => {});
+    }
+    console.log("Salary payroll cycle completed:", JSON.stringify(summary));
+  } catch (error) {
+    console.error("Salary payroll failed:", error.message);
+  } finally {
+    salarySchedulerBusy = false;
+  }
+}
+
 function isAdmin(i) { return Boolean(i.memberPermissions?.has(PermissionFlagsBits.Administrator)); }
 function canManageCIA(i) {
   const military = db.military?.sectors?.CIA?.managerIds || [];
@@ -581,6 +699,22 @@ const commands = [
     .addSubcommand(sc => sc.setName("add").setDescription("إضافة رصيد لعضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("deduct").setDescription("خصم رصيد من عضو").addUserOption(o => o.setName("member").setDescription("العضو").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("المبلغ").setRequired(true).setMinValue(1)))
     .addSubcommand(sc => sc.setName("manager-role").setDescription("تحديد رتبة إدارة البنك").addRoleOption(o => o.setName("role").setDescription("الرتبة المخولة بإضافة وخصم الأموال").setRequired(true))),
+  new SlashCommandBuilder().setName("salary").setDescription("إعداد الرواتب وميزانيات القطاعات والعصابات")
+    .addSubcommand(sc => sc.setName("setup").setDescription("فتح إعداد ربط رتب الرواتب"))
+    .addSubcommand(sc => sc.setName("budget-add").setDescription("إضافة مبلغ لميزانية قطاع")
+      .addStringOption(o => o.setName("sector").setDescription("القطاع أو العصابة").setRequired(true).addChoices(
+        {name:"الشرطة",value:"police"},{name:"وزارة الداخلية",value:"interior"},{name:"C.I.A",value:"cia"},
+        {name:"العصابة الأولى",value:"gang1"},{name:"العصابة الثانية",value:"gang2"},{name:"العصابة الثالثة",value:"gang3"}))
+      .addIntegerOption(o => o.setName("amount").setDescription("المبلغ بالريال").setRequired(true).setMinValue(1))
+      .addStringOption(o => o.setName("reason").setDescription("سبب الإضافة").setRequired(true).setMaxLength(300)))
+    .addSubcommand(sc => sc.setName("budget-deduct").setDescription("خصم مبلغ من ميزانية قطاع")
+      .addStringOption(o => o.setName("sector").setDescription("القطاع أو العصابة").setRequired(true).addChoices(
+        {name:"الشرطة",value:"police"},{name:"وزارة الداخلية",value:"interior"},{name:"C.I.A",value:"cia"},
+        {name:"العصابة الأولى",value:"gang1"},{name:"العصابة الثانية",value:"gang2"},{name:"العصابة الثالثة",value:"gang3"}))
+      .addIntegerOption(o => o.setName("amount").setDescription("المبلغ بالريال").setRequired(true).setMinValue(1))
+      .addStringOption(o => o.setName("reason").setDescription("سبب الخصم").setRequired(true).setMaxLength(300)))
+    .addSubcommand(sc => sc.setName("status").setDescription("عرض الميزانيات والرتب وموعد الرواتب")),
+
   new SlashCommandBuilder().setName("set-channel").setDescription("تحديد قناة أو فئة لكل نظام").setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o => o.setName("system").setDescription("النظام الذي تريد ربطه").setRequired(true).addChoices(
       { name: "لوحة التفعيل", value: "activation" }, { name: "مراجعة طلبات التفعيل", value: "review" },
@@ -719,6 +853,15 @@ client.once("ready", async () => {
   } catch (e) { console.error("Persistent database initialization failed:", e); }
   try { await registerCommands(); console.log("Slash commands registered."); }
   catch (e) { console.error("Command registration failed:", e); }
+  try {
+    const guild = firstGuild ? await client.guilds.fetch(firstGuild).catch(() => null) : null;
+    if (guild) {
+      ensureSalarySystem(guild.id);
+      saveDatabase();
+      setInterval(() => runSalaryScheduler(guild).catch(error => console.error("Salary scheduler error:", error.message)), 60 * 1000);
+      await runSalaryScheduler(guild);
+    }
+  } catch (e) { console.error("Salary scheduler initialization failed:", e.message); }
 });
 
 client.on("interactionCreate", async i => {
@@ -748,6 +891,41 @@ client.on("interactionCreate", async i => {
         return i.reply({ content: "تم تفعيل " + target + " ومنحه رتبة " + role + ".", ephemeral: true });
       }
       if (i.commandName === "panel" || i.commandName === "send-message") return i.reply({ ...mainControlPanel(), ephemeral: false });
+
+      if (i.commandName === "salary") {
+        if (!isAdmin(i)) return i.reply({ content: "إعداد الرواتب وإدارة الميزانيات للإدارة فقط.", ephemeral: true });
+        const system = ensureSalarySystem(i.guild.id);
+        const action = i.options.getSubcommand();
+        if (action === "setup") return i.reply({ ...salaryPanelPayload(i.guild.id), ephemeral: true });
+        if (action === "status") {
+          const rows = SALARY_GROUPS.map(group =>
+            "**" + group.label + "** — " + Number(system.budgets[group.key] || 0).toLocaleString("en-US") +
+            " ريال — " + (system.groups[group.key]?.roleIds || []).length + " رتبة مربوطة"
+          ).join("\n");
+          return i.reply({ embeds: [makeEmbed("حالة الرواتب والميزانيات",
+            rows + "\n\n**موعد الصرف القادم:** " +
+            (system.nextRunAt ? new Date(system.nextRunAt).toLocaleString("ar-SA") : "يبدأ بعد ربط أول مجموعة رتب."),
+            0xC9A227)], ephemeral: true });
+        }
+        const sectorKey = i.options.getString("sector", true);
+        const amount = i.options.getInteger("amount", true);
+        const reason = i.options.getString("reason", true).trim();
+        const spend = action === "budget-deduct";
+        const current = Number(system.budgets[sectorKey] || 0);
+        if (spend && current < amount) return i.reply({ content: "رصيد ميزانية هذا القطاع لا يكفي. المتاح: " + current.toLocaleString("en-US") + " ريال.", ephemeral: true });
+        system.budgets[sectorKey] = current + (spend ? -amount : amount);
+        system.ledger.push({ sector: sectorKey, type: spend ? "خصم" : "إضافة", amount, reason, actorId: i.user.id, createdAt: new Date().toISOString() });
+        if (sectorKey === "cia") {
+          db.ciaFinance ||= {};
+          db.ciaFinance[i.guild.id] = { ...(db.ciaFinance[i.guild.id] || {}), balance: system.budgets.cia, ledger: system.ledger.filter(x => x.sector === "cia") };
+        }
+        saveDatabase();
+        return i.reply({ embeds: [makeEmbed("تم تحديث ميزانية " + SALARY_GROUPS.find(x => x.key === sectorKey).label,
+          "**العملية:** " + (spend ? "خصم" : "إضافة") +
+          "\n**المبلغ:** " + amount.toLocaleString("en-US") +
+          "\n**الرصيد الجديد:** " + system.budgets[sectorKey].toLocaleString("en-US") + " ريال" +
+          "\n**السبب:** " + reason, 0xC9A227)], ephemeral: true });
+      }
 
       if (i.commandName === "identity") {
         const action = i.options.getSubcommand();
@@ -1682,6 +1860,20 @@ client.on("interactionCreate", async i => {
         }
       }
     }
+    if (i.isRoleSelectMenu() && i.customId.startsWith("salary_roles_")) {
+      if (!isAdmin(i)) return i.reply({ content: "ربط رتب الرواتب للإدارة فقط.", ephemeral: true });
+      const key = i.customId.slice("salary_roles_".length);
+      const group = SALARY_GROUPS.find(x => x.key === key);
+      if (!group) return i.reply({ content: "المجموعة غير معروفة.", ephemeral: true });
+      const system = ensureSalarySystem(i.guild.id);
+      system.groups[key].roleIds = Array.from(i.roles.keys()).filter(id => id !== i.guild.roles.everyone.id);
+      if (!system.nextRunAt && SALARY_GROUPS.some(x => (system.groups[x.key]?.roleIds || []).length)) {
+        system.nextRunAt = new Date(Date.now() + SALARY_INTERVAL_MS).toISOString();
+      }
+      saveDatabase();
+      return i.update(salaryPanelPayload(i.guild.id));
+    }
+
     if (i.isStringSelectMenu() && i.customId === "laws_section_select") {
       const index = Number(i.values[0]);
       const section = db.laws[index];
@@ -1706,6 +1898,18 @@ client.on("interactionCreate", async i => {
         return i.editReply("👑 WELCOME BACK TO NIGHT CITY RP!\\n" + result + " تم تجهيز القنوات الأساسية ونشر لوحات التفعيل والشكاوى والدعم.");
       }
 
+      if (id === "salary_back") return i.update(salaryPanelPayload(i.guild.id));
+      if (id.startsWith("salary_roles_")) {
+        if (!isAdmin(i)) return i.reply({ content: "ربط رتب الرواتب للإدارة فقط.", ephemeral: true });
+        const key = id.slice("salary_roles_".length);
+        const group = SALARY_GROUPS.find(x => x.key === key);
+        if (!group) return i.reply({ content: "المجموعة غير معروفة.", ephemeral: true });
+        const menu = new RoleSelectMenuBuilder()
+          .setCustomId("salary_roles_" + key)
+          .setPlaceholder("اختر كل رتب " + group.label + " التي تستحق راتبًا")
+          .setMinValues(0).setMaxValues(25);
+        return i.reply({ content: "اختر عدة رتب من قائمة Discord ثم اضغط إرسال. يُحسب الراتب حسب ترتيب الرتب من الأعلى إلى الأدنى.", components: [new ActionRowBuilder().addComponents(menu)], ephemeral: true });
+      }
       if (id === "lt_home") return i.update(mainControlPanel());
       if (id === "lt_bank") return i.update(bankControlPanel());
       if (id === "lt_cia") return i.update(ciaControlPanel());
@@ -1757,8 +1961,9 @@ client.on("interactionCreate", async i => {
       if (id === "lt_cia_vehicles") return i.update(ciaSectionPanel("vehicles"));
       if (id === "lt_cia_laws") return i.update(ciaSectionPanel("laws"));
       if (id === "lt_cia_budget_view") {
-        const account=db.ciaFinance?.[i.guild.id]||{balance:0,ledger:[]};
-        return i.reply({embeds:[makeEmbed("ميزانية قطاع C.I.A","**الرصيد المتاح:** "+Number(account.balance||0).toLocaleString("en-US")+"\n**عدد العمليات:** "+(account.ledger||[]).length,0xC9A227)],ephemeral:true});
+        const system = ensureSalarySystem(i.guild.id);
+        const ledger = system.ledger.filter(x => x.sector === "cia");
+        return i.reply({embeds:[makeEmbed("ميزانية قطاع C.I.A","**الرصيد المتاح:** "+Number(system.budgets.cia||0).toLocaleString("en-US")+" ريال\n**عدد العمليات:** "+ledger.length,0xC9A227)],ephemeral:true});
       }
       if (id === "lt_cia_budget_add" || id === "lt_cia_budget_spend") {
         if(!canManageCIA(i)) return i.reply({content:"إدارة ميزانية CIA لمسؤولي القطاع فقط.",ephemeral:true});
@@ -2050,17 +2255,19 @@ client.on("interactionCreate", async i => {
         if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
         const amount=Number(i.fields.getTextInputValue("amount").trim()),reason=i.fields.getTextInputValue("reason").trim();
         if(!Number.isSafeInteger(amount)||amount<1) return i.reply({content:"أدخل مبلغًا صحيحًا أكبر من صفر.",ephemeral:true});
-        const accounts=db.ciaFinance||={}; const account=accounts[i.guild.id]||={balance:0,ledger:[]}; account.ledger||=[];
-        const spend=i.customId==="lt_cia_budget_spend";
-        if(spend&&account.balance<amount) return i.reply({content:"رصيد الميزانية لا يكفي لهذا المصروف.",ephemeral:true});
-        account.balance=Number(account.balance||0)+(spend?-amount:amount);
-        account.ledger.push({type:spend?"صرف":"إضافة",amount,reason,actorId:i.user.id,createdAt:new Date().toISOString()});
+        const system=ensureSalarySystem(i.guild.id);
+        const spend=i.customId==="lt_cia_budget_spend_modal";
+        const current=Number(system.budgets.cia||0);
+        if(spend&&current<amount) return i.reply({content:"رصيد الميزانية لا يكفي لهذا المصروف.",ephemeral:true});
+        system.budgets.cia=current+(spend?-amount:amount);
+        system.ledger.push({sector:"cia",type:spend?"صرف":"إضافة",amount,reason,actorId:i.user.id,createdAt:new Date().toISOString()});
+        db.ciaFinance||={}; db.ciaFinance[i.guild.id]={balance:system.budgets.cia,ledger:system.ledger.filter(x=>x.sector==="cia")};
         saveDatabase();
         const logs=db.auditLogs||=[]; logs.push({guildId:i.guild.id,actorId:i.user.id,action:spend?"cia_budget_spend":"cia_budget_add",amount,reason,createdAt:new Date().toISOString()});
         saveDatabase();
-        return i.reply({embeds:[makeEmbed("تم تحديث ميزانية C.I.A","**العملية:** "+(spend?"مصروف":"إضافة")+"\n**المبلغ:** "+amount.toLocaleString("en-US")+"\n**الرصيد الجديد:** "+account.balance.toLocaleString("en-US")+"\n**السبب:** "+reason,0xC9A227)],ephemeral:true});
+        return i.reply({embeds:[makeEmbed("تم تحديث ميزانية C.I.A","**العملية:** "+(spend?"مصروف":"إضافة")+"\n**المبلغ:** "+amount.toLocaleString("en-US")+"\n**الرصيد الجديد:** "+system.budgets.cia.toLocaleString("en-US")+"\n**السبب:** "+reason,0xC9A227)],ephemeral:true});
       }
-      if (i.customId === "lt_cia_vehicle_add_modal") {
+      if (i.customId === "lt_cia_vehicle_add_modal") {      if (i.customId === "lt_cia_vehicle_add_modal") {
         if(!canManageCIA(i)) return i.reply({content:"هذه العملية لمسؤولي CIA فقط.",ephemeral:true});
         const name=i.fields.getTextInputValue("name").trim(),plate=i.fields.getTextInputValue("plate").trim().toUpperCase(),raw=i.fields.getTextInputValue("member").trim(),uid=raw.match(/\d{15,22}/)?.[0]||null;
         if(!name||!plate) return i.reply({content:"اسم المركبة ورقم اللوحة مطلوبان.",ephemeral:true});
