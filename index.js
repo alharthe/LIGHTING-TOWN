@@ -724,6 +724,21 @@ client.once("ready", async () => {
 client.on("interactionCreate", async i => {
   try {
     if (i.isChatInputCommand()) {
+      // Acknowledge regular slash commands immediately so slow Discord/Supabase work
+      // cannot exceed Discord's interaction response deadline. Public panel commands
+      // and commands that already defer explicitly keep their original behavior.
+      if (!["panel", "send-message", "setup", "panels", "laws"].includes(i.commandName)) {
+        await i.deferReply({ ephemeral: true });
+        i.reply = (options) => {
+          if (options && typeof options === "object" && !Array.isArray(options)) {
+            const payload = { ...options };
+            delete payload.ephemeral;
+            delete payload.fetchReply;
+            return i.editReply(payload);
+          }
+          return i.editReply(options);
+        };
+      }
       if (i.commandName === "activate") {
         const target = i.options.getMember("member", true);
         const role = i.options.getRole("role", true);
