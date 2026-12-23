@@ -1552,7 +1552,7 @@ client.on("interactionCreate", async i => {
       }
       if (i.commandName === "setup") { await i.deferReply({ ephemeral: true }); const result = await setupServer(i.guild); await sendPanels(i.guild); const pendingCount = await publishPendingApplications(i.guild); return i.editReply(result + " وتم نشر لوحات التفعيل والشكاوى والدعم. كما تمت مزامنة " + pendingCount + " طلب توظيف معلق إلى قناة طلبات القطاعات."); }
       if (i.commandName === "panels") { await i.deferReply({ ephemeral: true }); await sendPanels(i.guild); return i.editReply("تم إرسال لوحات الخدمات."); }
-      if (i.commandName === "laws") return i.reply({ ...lawsPanel(), ephemeral: true });
+      if (i.commandName === "laws") { await i.deferReply({ ephemeral: true }); return i.editReply(lawsPanel()); }
       if (i.commandName === "publish-message") {
         const channel = i.options.getChannel("channel", true);
         const title = i.options.getString("title", true);
