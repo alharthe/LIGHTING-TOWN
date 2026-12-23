@@ -1,6 +1,6 @@
 const {
   Client, GatewayIntentBits, ChannelType, SlashCommandBuilder, REST, Routes,
-  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits
 } = require("discord.js");
 const fs = require("node:fs");
@@ -68,6 +68,7 @@ function loadDatabase() {
     catch (e) { console.error("Invalid database.json:", e); }
   }
   data.config ||= {};
+  data.config.lawsPanel ||= { title: "قوانين NIGHT CITY RP", description: "اختر القسم من القائمة المنسدلة لعرض القوانين كاملة.", color: 0xC9A227, image: "", thumbnail: "" };
   data.members ||= {};
   data.applications ||= {};
   data.tickets ||= {};
@@ -377,25 +378,57 @@ async function sendPanels(guild) {
 }
 function lawsPanel() {
   return {
-    embeds: [makeEmbed("╭・⚙️・إدارة قوانين NIGHT CITY RP・╮", "اختر العملية المطلوبة: إضافة قانون، حذف قانون، عرض الأقسام أو نشر القوانين.")],
+    embeds: [makeEmbed("╭・⚙️・إدارة قوانين NIGHT CITY RP・╮", "من هنا تتحكم بكامل لوحة القوانين: تصميمها، إضافة الأقسام والقوانين، حذفها، ومعاينة شكلها قبل النشر.")],
     components: [
       new ActionRowBuilder().addComponents(
-        button("laws_publish", "نشر القوانين", ButtonStyle.Success, "📜"),
-        button("laws_add", "إضافة قانون", ButtonStyle.Primary, "➕"),
-        button("laws_delete", "حذف قانون", ButtonStyle.Danger, "🗑️")
+        button("laws_publish", "نشر لوحة القوانين", ButtonStyle.Success, "📜"),
+        button("laws_design", "تخصيص التصميم", ButtonStyle.Primary, "🎨"),
+        button("laws_preview", "معاينة اللوحة", ButtonStyle.Secondary, "👁️")
       ),
-      new ActionRowBuilder().addComponents(button("laws_list", "عرض الأقسام", ButtonStyle.Secondary, "📚"))
+      new ActionRowBuilder().addComponents(
+        button("laws_add", "إضافة قانون", ButtonStyle.Primary, "➕"),
+        button("laws_delete", "حذف قانون", ButtonStyle.Danger, "🗑️"),
+        button("laws_list", "عرض الأقسام", ButtonStyle.Secondary, "📚")
+      )
     ]
   };
 }
+function lawSelectRow() {
+  const options = db.laws.slice(0, 25).map((section, index) => ({
+    label: String(section.name || ("قسم " + (index + 1))).slice(0, 100),
+    value: String(index),
+    description: String(section.description || "عرض قوانين هذا القسم").slice(0, 100)
+  }));
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder().setCustomId("laws_section_select")
+      .setPlaceholder("اختر قسم القوانين").addOptions(options)
+  );
+}
+function lawsPublicPayload() {
+  const cfg = db.config.lawsPanel || {};
+  const embed = new EmbedBuilder().setColor(Number(cfg.color) || 0xC9A227)
+    .setTitle(cfg.title || "قوانين NIGHT CITY RP")
+    .setDescription(cfg.description || "اختر القسم من القائمة المنسدلة لعرض القوانين كاملة.")
+    .setFooter({ text: "NIGHT CITY RP | RULES" }).setTimestamp();
+  if (cfg.image) embed.setImage(cfg.image);
+  if (cfg.thumbnail) embed.setThumbnail(cfg.thumbnail);
+  return { embeds: [embed], components: [lawSelectRow()] };
+}
 function lawEmbed(section) {
+  const cfg = db.config.lawsPanel || {};
   const body = section.laws.length ? section.laws.map((x, i) => "**" + (i + 1) + ".** " + x).join("\n\n") : "لا توجد قوانين مضافة لهذا القسم حاليًا.";
-  return makeEmbed("╭・📜・" + section.name + "・╮", section.description + "\n\n━━━━━━━━━━━━━━━━\n\n" + body);
+  const embed = new EmbedBuilder().setColor(Number(cfg.color) || 0xC9A227)
+    .setTitle("📜 " + section.name)
+    .setDescription((section.description || "") + "\n\n━━━━━━━━━━━━━━━━\n\n" + body)
+    .setFooter({ text: "NIGHT CITY RP | RULES" }).setTimestamp();
+  if (cfg.image) embed.setImage(cfg.image);
+  if (cfg.thumbnail) embed.setThumbnail(cfg.thumbnail);
+  return embed;
 }
 async function publishLaws(guild) {
   const channel = await guild.channels.fetch(db.config.lawsChannelId).catch(() => null);
   if (!channel) throw new Error("حدد قناة القوانين أولًا باستخدام /set-channel.");
-  for (const section of db.laws) await channel.send({ embeds: [lawEmbed(section)] });
+  await channel.send(lawsPublicPayload());
 }
 async function createCase(i, type, subject, details) {
   const categoryId = type === "ticket" ? db.config.ticketCategoryId : db.config.complaintCategoryId;
@@ -1634,6 +1667,19 @@ client.on("interactionCreate", async i => {
         }
       }
     }
+    if (i.isStringSelectMenu() && i.customId === "laws_section_select") {
+      const index = Number(i.values[0]);
+      const section = db.laws[index];
+      if (!section) return i.reply({ content: "هذا القسم غير موجود أو تم حذفه.", ephemeral: true });
+      return i.update({
+        embeds: [lawEmbed(section)],
+        components: [
+          lawSelectRow(),
+          new ActionRowBuilder().addComponents(button("laws_home", "العودة إلى مقدمة القوانين", ButtonStyle.Secondary, "↩️"))
+        ]
+      });
+    }
+
     if (i.isButton()) {
       const id = i.customId;
 
@@ -1799,7 +1845,16 @@ client.on("interactionCreate", async i => {
         ["section", "رقم القسم من 1 إلى 9"], ["number", "رقم القانون داخل القسم"]
       ]));
       if (id === "laws_list") return i.reply({ embeds: [makeEmbed("أقسام القوانين", db.laws.map((x, n) => "**" + (n + 1) + ". " + x.name + "** — " + x.laws.length + " قانون").join("\n"))], ephemeral: true });
-      if (id === "laws_publish") { await i.deferReply({ ephemeral: true }); await publishLaws(i.guild); return i.editReply("تم نشر القوانين في قناة القوانين."); }
+      if (id === "laws_design") return i.showModal(makeModal("laws_design_modal", "تخصيص لوحة القوانين", [
+        ["title", "عنوان اللوحة", TextInputStyle.Short, 100],
+        ["description", "وصف اللوحة", TextInputStyle.Paragraph, 1000],
+        ["color", "اللون HEX مثل #C9A227", TextInputStyle.Short, 20],
+        ["image", "رابط الصورة الرئيسية أو اكتب بدون", TextInputStyle.Short, 500],
+        ["thumbnail", "رابط الصورة المصغرة أو اكتب بدون", TextInputStyle.Short, 500]
+      ]));
+      if (id === "laws_preview") return i.reply({ ...lawsPublicPayload(), ephemeral: true });
+      if (id === "laws_home") return i.update(lawsPublicPayload());
+      if (id === "laws_publish") { await i.deferReply({ ephemeral: true }); await publishLaws(i.guild); return i.editReply("تم نشر لوحة القوانين بالقائمة المنسدلة في قناة القوانين."); }
       if (id === "activation_open") return i.showModal(makeModal("activation_modal", "طلب التفعيل", [["character", "اسم الشخصية"], ["age", "العمر"]]));
       if (id === "complaint_open") return i.showModal(makeModal("complaint_modal", "تقديم شكوى", [["subject", "موضوع الشكوى"], ["details", "تفاصيل الشكوى", TextInputStyle.Paragraph, 1500]]));
       if (id === "ticket_open") return i.showModal(makeModal("ticket_modal", "استبيان التذكرة", [["subject", "نوع المشكلة"], ["details", "اشرح المشكلة", TextInputStyle.Paragraph, 1500]]));
@@ -1895,6 +1950,26 @@ client.on("interactionCreate", async i => {
 
     if (i.isModalSubmit()) {
 
+      if (i.customId === "laws_design_modal") {
+        if (!isAdmin(i)) return i.reply({ content: "تخصيص لوحة القوانين للإدارة فقط.", ephemeral: true });
+        const title = i.fields.getTextInputValue("title").trim();
+        const description = i.fields.getTextInputValue("description").trim();
+        const colorInput = i.fields.getTextInputValue("color").trim();
+        const imageInput = i.fields.getTextInputValue("image").trim();
+        const thumbnailInput = i.fields.getTextInputValue("thumbnail").trim();
+        const hex = colorInput.replace(/^#/, "");
+        if (!title || !description) return i.reply({ content: "العنوان والوصف مطلوبان.", ephemeral: true });
+        if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return i.reply({ content: "صيغة اللون غير صحيحة. استخدم مثل #C9A227.", ephemeral: true });
+        const validImage = value => !value || value === "بدون" || /^https?:\/\//i.test(value);
+        if (!validImage(imageInput) || !validImage(thumbnailInput)) return i.reply({ content: "روابط الصور يجب أن تبدأ بـ https:// أو http:// أو اكتب بدون.", ephemeral: true });
+        db.config.lawsPanel = {
+          title, description, color: parseInt(hex, 16),
+          image: imageInput === "بدون" ? "" : imageInput,
+          thumbnail: thumbnailInput === "بدون" ? "" : thumbnailInput
+        };
+        saveDatabase();
+        return i.reply({ content: "تم حفظ تصميم لوحة القوانين. استخدم معاينة اللوحة ثم انشرها عند الانتهاء.", ephemeral: true });
+      }
 
       if (i.customId === "lt_military_sector_add_modal") {
         if(!isAdmin(i)) return i.reply({content:"إضافة القطاعات للإدارة فقط.",ephemeral:true});
