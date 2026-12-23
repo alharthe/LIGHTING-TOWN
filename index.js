@@ -854,7 +854,8 @@ client.once("ready", async () => {
   try { await registerCommands(); console.log("Slash commands registered."); }
   catch (e) { console.error("Command registration failed:", e); }
   try {
-    const guild = firstGuild ? await client.guilds.fetch(firstGuild).catch(() => null) : null;
+    const salaryGuildId = GUILD_ID || STATE_GUILD_ID || client.guilds.cache.first()?.id;
+    const guild = salaryGuildId ? await client.guilds.fetch(salaryGuildId).catch(() => null) : null;
     if (guild) {
       ensureSalarySystem(guild.id);
       saveDatabase();
